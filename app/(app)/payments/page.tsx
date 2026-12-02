@@ -126,7 +126,15 @@ export default async function PaymentsPage() {
                         {l.units?.unit_label !== "Main" ? ` · ${l.units?.unit_label}` : ""}
                       </td>
                       <td className="px-4 py-3">{l.tenants?.full_name}</td>
-                      <td className="px-4 py-3 text-right">${rent.toLocaleString()}</td>
+                      <td className="px-4 py-3 text-right">
+                        <Link
+                          href={`/leases/${l.id}/edit`}
+                          title="Edit this lease's rent"
+                          className="hover:underline decoration-dotted underline-offset-2"
+                        >
+                          ${rent.toLocaleString()}
+                        </Link>
+                      </td>
                       <td className="px-4 py-3 text-right">${paid.toLocaleString()}</td>
                       <td className="px-4 py-3 text-center">
                         {isPaid ? (
@@ -176,7 +184,13 @@ export default async function PaymentsPage() {
                   </div>
                   <div className="flex justify-between text-sm mt-2">
                     <span className="text-stone-500">
-                      ${paid.toLocaleString()} / ${rent.toLocaleString()}
+                      ${paid.toLocaleString()} /{" "}
+                      <Link
+                        href={`/leases/${l.id}/edit`}
+                        className="underline decoration-dotted underline-offset-2"
+                      >
+                        ${rent.toLocaleString()}
+                      </Link>
                     </span>
                     <Link
                       href={`/payments/new?lease_id=${l.id}`}

@@ -138,8 +138,16 @@ export default async function TenantDetailPage({
                     </Link>
                     <span className="text-stone-600">${Number(l.monthly_rent).toLocaleString()}/mo</span>
                   </div>
-                  <div className="text-xs text-stone-500 mt-0.5">
-                    {format(parseDbDate(l.start_date), "MMM d, yyyy")} – {format(parseDbDate(l.end_date), "MMM d, yyyy")} · {l.status}
+                  <div className="text-xs text-stone-500 mt-0.5 flex items-center justify-between gap-2">
+                    <span>
+                      {format(parseDbDate(l.start_date), "MMM d, yyyy")} – {format(parseDbDate(l.end_date), "MMM d, yyyy")} · {l.status}
+                    </span>
+                    <Link
+                      href={`/leases/${l.id}/edit`}
+                      className="text-teal-700 hover:underline shrink-0"
+                    >
+                      Edit rent
+                    </Link>
                   </div>
                 </li>
               ))}

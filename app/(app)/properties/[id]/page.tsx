@@ -233,7 +233,15 @@ export default async function PropertyDetailPage({
                       {format(parseDbDate(l.start_date), "MMM yyyy")} – {format(parseDbDate(l.end_date), "MMM yyyy")} · {l.status}
                     </div>
                   </div>
-                  <span>${Number(l.monthly_rent).toLocaleString()}</span>
+                  <div className="text-right">
+                    <div>${Number(l.monthly_rent).toLocaleString()}</div>
+                    <Link
+                      href={`/leases/${l.id}/edit`}
+                      className="text-xs text-teal-700 hover:underline"
+                    >
+                      Edit
+                    </Link>
+                  </div>
                 </li>
               ))}
             </ul>

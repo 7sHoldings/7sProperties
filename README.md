@@ -101,6 +101,10 @@ supabase/schema.sql         # Database schema (run once)
 - ✅ Tenant detail page with lease & payment history
 - ✅ Document upload (Supabase Storage with per-user isolation)
 - ✅ Edit/delete on properties, tenants, payments, expenses, maintenance
+- ✅ Edit an existing lease (rent, dates, deposit, due day) — from the tenant
+  page, the property page, or by clicking the rent figure on Rent collection.
+  Changing the rent applies to the whole lease, past months included; for a
+  rent change that starts on a date, use **Renew lease** instead.
 - ✅ Lease expiration alerts (90/60/30 day banner on dashboard)
 - ✅ Password reset + email confirmation callback
 - ⏳ Receipt photo upload from mobile (use upload UI on expense detail)
