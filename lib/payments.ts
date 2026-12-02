@@ -42,22 +42,129 @@ export function rentOnly<T>(rows: T[]): T[] {
   return rows.filter((r) => !isDepositPayment(r));
 }
 
+export type Proration = {
+  /** Days covered, inclusive of both ends. */
+  days: number;
+  daysInMonth: number;
+  dailyRate: number;
+  /** Rent owed for the short month, rounded to cents. */
+  amount: number;
+};
+
+/** Parse yyyy-MM-dd as a local date — never `new Date(str)`, which is UTC. */
+function localDate(value: string): Date | null {
+  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+  const [y, m, d] = value.split("-").map(Number);
+  const date = new Date(y, m - 1, d);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+export function daysInMonthOf(year: number, month1to12: number): number {
+  return new Date(year, month1to12, 0).getDate();
+}
+
+/**
+ * Rent for a part month: the month's daily rate times the days covered.
+ *
+ * The daily rate uses the real length of that month, so a day in February is
+ * worth more than a day in March — the tenant still pays one month's rent for
+ * a whole month either way. The period is clamped to the month it starts in.
+ */
+export function computeProration(
+  monthlyRent: number,
+  periodStart: string,
+  periodEnd: string
+): Proration | null {
+  const start = localDate(periodStart);
+  const end = localDate(periodEnd);
+  if (!start || !end || !(monthlyRent > 0)) return null;
+  if (end < start) return null;
+
+  const year = start.getFullYear();
+  const month = start.getMonth(); // 0-based
+  const daysInMonth = daysInMonthOf(year, month + 1);
+  const monthEnd = new Date(year, month, daysInMonth);
+  const clampedEnd = end > monthEnd ? monthEnd : end;
+
+  const MS_PER_DAY = 24 * 60 * 60 * 1000;
+  // Both ends count: the 12th to the 30th is 19 days of occupancy.
+  const days =
+    Math.round((clampedEnd.getTime() - start.getTime()) / MS_PER_DAY) + 1;
+  if (days < 1) return null;
+
+  const dailyRate = monthlyRent / daysInMonth;
+  // A whole month is the full rent, never the rounded daily rate times days.
+  const raw = days >= daysInMonth ? monthlyRent : dailyRate * days;
+  return {
+    days,
+    daysInMonth,
+    dailyRate,
+    amount: Math.round(raw * 100) / 100,
+  };
+}
+
+/**
+ * Rent owed for one lease-month. A prorated payment carries the agreed short
+ * rent; anything else means the full monthly amount is owed.
+ */
+export function expectedRentForMonth(monthlyRent: number, rows: any[]): number {
+  const stated = rows
+    .filter((r) => isProratedPayment(r) && r?.prorated_rent != null)
+    .map((r) => Number(r.prorated_rent))
+    .filter((n) => Number.isFinite(n) && n > 0);
+  // Several prorated rows for one month are instalments against the same
+  // short rent, not separate rents — take the largest, never the sum.
+  return stated.length > 0 ? Math.max(...stated) : Number(monthlyRent);
+}
+
 /**
  * True when a query failed *only* because payments.payment_type isn't there
  * yet — the migration hasn't been run, or PostgREST's schema cache is stale.
  * Any other error is a real error and is never swallowed.
  */
 export function isMissingPaymentTypeColumn(error: any): boolean {
+  return isMissingColumn(error, ["payment_type"]);
+}
+
+/**
+ * True when a query failed only because one of the named columns isn't in the
+ * database yet. Any other error is real and is never swallowed.
+ */
+export function isMissingColumn(error: any, columns: string[]): boolean {
   if (!error) return false;
   const code = String(error.code || "");
   const text = `${error.message || ""} ${error.details || ""} ${error.hint || ""}`;
-  if (!/payment_type/i.test(text)) return false;
+  if (!columns.some((c) => new RegExp(c, "i").test(text))) return false;
   // 42703 = undefined_column, PGRST204 = column missing from the schema cache
   return (
     code === "42703" ||
     code === "PGRST204" ||
     /does not exist|schema cache/i.test(text)
   );
+}
+
+/**
+ * Run the first query that the database can actually answer.
+ *
+ * Each attempt names more columns than the next, so a database missing a
+ * recent migration quietly drops to the older shape instead of returning
+ * nothing. Rows are always returned; a failure that isn't a missing column
+ * stops the chain and is reported.
+ */
+export async function selectPaymentsWithFallback<T = any>(
+  attempts: Array<() => PromiseLike<{ data: any; error: any }>>,
+  columns: string[]
+): Promise<{ rows: T[]; usedAttempt: number; error: any }> {
+  for (let i = 0; i < attempts.length; i++) {
+    const res = await attempts[i]();
+    if (!res.error) return { rows: (res.data || []) as T[], usedAttempt: i, error: null };
+    const isLast = i === attempts.length - 1;
+    if (isLast || !isMissingColumn(res.error, columns)) {
+      console.error("[payments] query failed", res.error);
+      return { rows: [], usedAttempt: i, error: res.error };
+    }
+  }
+  return { rows: [], usedAttempt: -1, error: null };
 }
 
 /**

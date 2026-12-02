@@ -116,6 +116,11 @@ export const paymentSchema = z.object({
   payment_method: optionalStr,
   reference_number: optionalStr,
   notes: optionalStr,
+  // Only set on prorated rows: the days covered and the rent owed for that
+  // short month.
+  period_start: optionalStr,
+  period_end: optionalStr,
+  prorated_rent: optionalNum,
 });
 export type PaymentValues = z.input<typeof paymentSchema>;
 export type PaymentInput = z.output<typeof paymentSchema>;

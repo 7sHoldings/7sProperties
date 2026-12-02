@@ -61,6 +61,10 @@ export default function EditPaymentPage({
               initial={{
                 lease_id: payment.lease_id,
                 payment_type: paymentTypeOf(payment),
+                period_start: payment.period_start
+                  ? String(payment.period_start).slice(0, 10)
+                  : "",
+                period_end: payment.period_end ? String(payment.period_end).slice(0, 10) : "",
                 payment_date: payment.payment_date,
                 for_month: payment.for_month,
                 amount: payment.amount,

@@ -6,8 +6,10 @@ import PaymentsList from "@/components/lists/PaymentsList";
 import StatusBadge from "@/components/ui/StatusBadge";
 import {
   PAYMENT_TYPE_MIGRATION,
+  expectedRentForMonth,
   isProratedPayment,
   rentOnly,
+  selectPaymentsWithFallback,
   selectPaymentsWithStatus,
 } from "@/lib/payments";
 
@@ -20,11 +22,24 @@ export default async function PaymentsPage() {
       .from("leases")
       .select("*, tenants(full_name), units(unit_label, properties(id, name))")
       .eq("status", "active"),
-    selectPaymentsWithStatus((withType) =>
-      supabase
-        .from("payments")
-        .select(withType ? "lease_id, amount, payment_type" : "lease_id, amount")
-        .eq("for_month", monthStart)
+    // prorated_rent carries what a short month actually owes; the older
+    // shapes are tried in turn so a pending migration can't blank the page.
+    selectPaymentsWithFallback(
+      [
+        () =>
+          supabase
+            .from("payments")
+            .select("lease_id, amount, payment_type, prorated_rent")
+            .eq("for_month", monthStart),
+        () =>
+          supabase
+            .from("payments")
+            .select("lease_id, amount, payment_type")
+            .eq("for_month", monthStart),
+        () =>
+          supabase.from("payments").select("lease_id, amount").eq("for_month", monthStart),
+      ],
+      ["payment_type", "prorated_rent"]
     ),
     selectPaymentsWithStatus((withType) =>
       supabase
@@ -42,7 +57,9 @@ export default async function PaymentsPage() {
   const leases = leasesRes.data || [];
   const recentPayments = recentPaymentsRes.rows as any[];
   const properties = (propsRes.data || []) as any[];
-  const needsMigration = monthPayments.missingColumn || recentPaymentsRes.missingColumn;
+  // usedAttempt > 0 means the database lacked a column and an older query
+  // shape answered instead — the data is complete, a migration is just behind.
+  const needsMigration = monthPayments.usedAttempt > 0 || recentPaymentsRes.missingColumn;
   // Rent collection status counts rent only — security deposits are held for
   // the tenant, not income, so they never close out a rent month.
   const paymentsByLease = rentOnly(monthPayments.rows).reduce((acc: any, p: any) => {
@@ -50,13 +67,26 @@ export default async function PaymentsPage() {
     return acc;
   }, {});
 
+  const monthRowsByLease = (monthPayments.rows as any[]).reduce(
+    (acc: Record<string, any[]>, p: any) => {
+      (acc[p.lease_id] ||= []).push(p);
+      return acc;
+    },
+    {}
+  );
+
   // A prorated month is a part month by agreement, not an underpayment, so it
   // is labelled rather than flagged amber.
   const proratedLeases = new Set(
     (monthPayments.rows as any[]).filter(isProratedPayment).map((p: any) => p.lease_id)
   );
 
-  const expected = leases.reduce((s, l) => s + Number(l.monthly_rent), 0);
+  // Rent due this month: the prorated figure where one was agreed, otherwise
+  // the lease's full monthly rent.
+  const rentDueFor = (lease: any) =>
+    expectedRentForMonth(Number(lease.monthly_rent), monthRowsByLease[lease.id] || []);
+
+  const expected = leases.reduce((s, l) => s + rentDueFor(l), 0);
   const collected = (Object.values(paymentsByLease) as number[]).reduce(
     (s: number, v: number) => s + v,
     0
@@ -123,7 +153,7 @@ export default async function PaymentsPage() {
               <tbody>
                 {leases.map((l: any) => {
                   const paid = paymentsByLease[l.id] || 0;
-                  const rent = Number(l.monthly_rent);
+                  const rent = rentDueFor(l);
                   const isPaid = paid >= rent;
                   const isProratedMonth = proratedLeases.has(l.id);
                   const isPartial = !isProratedMonth && paid > 0 && paid < rent;
@@ -172,7 +202,7 @@ export default async function PaymentsPage() {
           <div className="md:hidden divide-y divide-stone-100">
             {leases.map((l: any) => {
               const paid = paymentsByLease[l.id] || 0;
-              const rent = Number(l.monthly_rent);
+              const rent = rentDueFor(l);
               const isPaid = paid >= rent;
               const isProratedMonth = proratedLeases.has(l.id);
               const isPartial = !isProratedMonth && paid > 0 && paid < rent;

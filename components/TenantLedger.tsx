@@ -1,5 +1,5 @@
 "use client";
-import { rentOnly, selectPayments } from "@/lib/payments";
+import { expectedRentForMonth, rentOnly, selectPaymentsWithFallback } from "@/lib/payments";
 
 import { useEffect, useMemo, useState } from "react";
 import { format, startOfMonth, addMonths, isBefore } from "date-fns";
@@ -53,17 +53,29 @@ export default function TenantLedger({ lease }: Props) {
     setLoading(true);
     const [payRes, chargeRes] = await Promise.all([
       // Deposits don't pay down rent owed — they live in the deposit ledger.
-      selectPayments((withType) =>
-        supabase
-          .from("payments")
-          .select(
-            withType
-              ? "id, amount, payment_date, for_month, payment_type"
-              : "id, amount, payment_date, for_month"
-          )
-          .eq("lease_id", lease.id)
-          .order("for_month", { ascending: true })
-      ),
+      selectPaymentsWithFallback(
+        [
+          () =>
+            supabase
+              .from("payments")
+              .select("id, amount, payment_date, for_month, payment_type, prorated_rent")
+              .eq("lease_id", lease.id)
+              .order("for_month", { ascending: true }),
+          () =>
+            supabase
+              .from("payments")
+              .select("id, amount, payment_date, for_month, payment_type")
+              .eq("lease_id", lease.id)
+              .order("for_month", { ascending: true }),
+          () =>
+            supabase
+              .from("payments")
+              .select("id, amount, payment_date, for_month")
+              .eq("lease_id", lease.id)
+              .order("for_month", { ascending: true }),
+        ],
+        ["payment_type", "prorated_rent"]
+      ).then((r) => r.rows),
       supabase
         .from("tenant_charges")
         .select("*")
@@ -91,10 +103,10 @@ export default function TenantLedger({ lease }: Props) {
 
     while (!isBefore(stop, cursor)) {
       const key = format(cursor, "yyyy-MM");
-      const expected = Number(lease.monthly_rent);
-      const paidThisMonth = payments
-        .filter((p) => p.for_month && p.for_month.startsWith(key))
-        .reduce((s, p) => s + Number(p.amount), 0);
+      const monthRows = payments.filter((p) => p.for_month && p.for_month.startsWith(key));
+      // A prorated month owes the agreed short rent, not a full month.
+      const expected = expectedRentForMonth(Number(lease.monthly_rent), monthRows);
+      const paidThisMonth = monthRows.reduce((s, p) => s + Number(p.amount), 0);
       cumulative += expected - paidThisMonth;
       rows.push({
         key,

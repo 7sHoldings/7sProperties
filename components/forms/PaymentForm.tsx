@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { useForm } from "react-hook-form";
@@ -17,6 +17,9 @@ import {
   PAYMENT_TYPE_LABELS,
   PAYMENT_TYPE_MIGRATION,
   PRORATED_MIGRATION,
+  computeProration,
+  daysInMonthOf,
+  isMissingColumn,
   writePaymentRow,
 } from "@/lib/payments";
 
@@ -56,6 +59,7 @@ export default function PaymentForm({ mode, paymentId, initial }: Props) {
     register,
     handleSubmit,
     watch,
+    setValue,
     formState: { errors, isSubmitting },
   } = useForm<PaymentValues, any, PaymentInput>({
     resolver: zodResolver(paymentSchema),
@@ -68,6 +72,8 @@ export default function PaymentForm({ mode, paymentId, initial }: Props) {
       payment_method: initial?.payment_method ?? "bank_transfer",
       reference_number: initial?.reference_number ?? "",
       notes: initial?.notes ?? "",
+      period_start: initial?.period_start ?? "",
+      period_end: initial?.period_end ?? "",
     },
   });
 
@@ -75,7 +81,7 @@ export default function PaymentForm({ mode, paymentId, initial }: Props) {
     supabase
       .from("leases")
       .select(
-        "id, monthly_rent, security_deposit, status, tenants(full_name), units(unit_label, properties(name))"
+        "id, monthly_rent, security_deposit, start_date, end_date, status, tenants(full_name), units(unit_label, properties(name))"
       )
       .order("status", { ascending: true })
       .then(({ data }) => {
@@ -93,15 +99,64 @@ export default function PaymentForm({ mode, paymentId, initial }: Props) {
   const leaseDeposit = Number(selectedLease?.security_deposit) || 0;
   const leaseRent = Number(selectedLease?.monthly_rent) || 0;
 
-  // Daily rate for the month being paid, so a part-month amount is easy to
-  // work out: rent ÷ days in that month.
-  const daysInSelectedMonth = (() => {
-    if (!forMonth || !/^\d{4}-\d{2}$/.test(String(forMonth))) return 0;
-    const [y, m] = String(forMonth).split("-").map(Number);
-    return new Date(y, m, 0).getDate();
-  })();
+  const monthKey = /^\d{4}-\d{2}$/.test(String(forMonth || "")) ? String(forMonth) : "";
+  const [monthYear, monthNum] = monthKey ? monthKey.split("-").map(Number) : [0, 0];
+  const daysInSelectedMonth = monthKey ? daysInMonthOf(monthYear, monthNum) : 0;
   const dailyRate =
     leaseRent > 0 && daysInSelectedMonth > 0 ? leaseRent / daysInSelectedMonth : 0;
+
+  const periodStart = watch("period_start");
+  const periodEnd = watch("period_end");
+
+  // Default the period to the part of the month the lease actually covers: a
+  // move-in runs from the start date to month end, a move-out from month start
+  // to the end date.
+  const suggestedPeriod = (() => {
+    if (!monthKey || !selectedLease) return null;
+    const firstOfMonth = `${monthKey}-01`;
+    const lastOfMonth = `${monthKey}-${String(daysInSelectedMonth).padStart(2, "0")}`;
+    const leaseStart = String(selectedLease.start_date || "").slice(0, 10);
+    const leaseEnd = String(selectedLease.end_date || "").slice(0, 10);
+    const startsThisMonth = leaseStart.startsWith(monthKey);
+    const endsThisMonth = leaseEnd.startsWith(monthKey);
+    return {
+      start: startsThisMonth ? leaseStart : firstOfMonth,
+      end: endsThisMonth ? leaseEnd : lastOfMonth,
+    };
+  })();
+
+  // Fill the dates once the month and lease are known, without overwriting
+  // dates the user has already set.
+  const appliedSuggestion = useRef<string>("");
+  useEffect(() => {
+    if (!isProrated || !suggestedPeriod) return;
+    const key = `${selectedLeaseId}|${monthKey}`;
+    if (appliedSuggestion.current === key) return;
+    appliedSuggestion.current = key;
+    setValue("period_start", suggestedPeriod.start);
+    setValue("period_end", suggestedPeriod.end);
+  }, [isProrated, selectedLeaseId, monthKey, suggestedPeriod?.start, suggestedPeriod?.end]);
+
+  const proration = isProrated
+    ? computeProration(leaseRent, String(periodStart || ""), String(periodEnd || ""))
+    : null;
+
+  // Keep Amount in step with the calculation, but never clobber a figure the
+  // user typed themselves: only overwrite what this effect last wrote.
+  const lastAutoAmount = useRef<number | null>(null);
+  useEffect(() => {
+    if (!isProrated || !proration) return;
+    const current = watch("amount");
+    const currentNum = Number(current);
+    const untouched =
+      current === "" ||
+      current === undefined ||
+      current === null ||
+      (lastAutoAmount.current !== null && currentNum === lastAutoAmount.current);
+    if (!untouched) return;
+    lastAutoAmount.current = proration.amount;
+    setValue("amount", proration.amount, { shouldValidate: true });
+  }, [isProrated, proration?.amount]);
 
   async function onSubmit(values: PaymentInput) {
     const {
@@ -124,8 +179,38 @@ export default function PaymentForm({ mode, paymentId, initial }: Props) {
     // payment_type only goes on the row when the column exists. A rent payment
     // falls back to the pre-v13 shape; a deposit or prorated payment is never
     // silently saved as rent, since that would overstate rent collected.
-    const withTypeField = (withType: boolean) =>
-      withType ? { ...payload, payment_type: values.payment_type } : payload;
+    // Proration detail is only meaningful on a prorated row; anything else
+    // explicitly clears it, so changing a payment's type doesn't leave stale
+    // period data behind.
+    const prorationFields =
+      values.payment_type === "prorated" && proration
+        ? {
+            period_start: values.period_start || null,
+            period_end: values.period_end || null,
+            prorated_rent: proration.amount,
+          }
+        : { period_start: null, period_end: null, prorated_rent: null };
+
+    const withTypeField = (withType: boolean, withProration = true) => {
+      const base = withType ? { ...payload, payment_type: values.payment_type } : payload;
+      return withProration ? { ...base, ...prorationFields } : base;
+    };
+    const PRORATION_COLUMNS = ["period_start", "period_end", "prorated_rent"];
+    /**
+     * Run a write, dropping the proration columns if the database doesn't have
+     * them yet. The payment is still saved with the right type and amount —
+     * only the stored period detail is lost, never a wrong value.
+     */
+    const withProrationFallback =
+      (run: (fields: Record<string, any>) => PromiseLike<{ data: any; error: any }>) =>
+      async (withType: boolean) => {
+        const res = await run(withTypeField(withType));
+        if (res.error && isMissingColumn(res.error, PRORATION_COLUMNS)) {
+          return run(withTypeField(withType, false));
+        }
+        return res;
+      };
+
     const typeLabel = PAYMENT_TYPE_LABELS[values.payment_type].toLowerCase();
     const describeFailure = (missingColumn: boolean, typeNotAllowed: boolean) => {
       if (typeNotAllowed) {
@@ -144,12 +229,13 @@ export default function PaymentForm({ mode, paymentId, initial }: Props) {
         missingColumn,
         typeNotAllowed,
       } = await writePaymentRow(
-        (withType) =>
+        withProrationFallback((fields) =>
           supabase
             .from("payments")
-            .insert({ owner_id: user.id, ...withTypeField(withType) })
+            .insert({ owner_id: user.id, ...fields })
             .select()
-            .single(),
+            .single()
+        ),
         values.payment_type
       );
       if (error) {
@@ -178,8 +264,9 @@ export default function PaymentForm({ mode, paymentId, initial }: Props) {
     }
 
     const { error, missingColumn, typeNotAllowed } = await writePaymentRow(
-      (withType) =>
-        supabase.from("payments").update(withTypeField(withType)).eq("id", paymentId!).select().single(),
+      withProrationFallback((fields) =>
+        supabase.from("payments").update(fields).eq("id", paymentId!).select().single()
+      ),
       values.payment_type
     );
     if (error) {
@@ -271,6 +358,56 @@ export default function PaymentForm({ mode, paymentId, initial }: Props) {
         />
       </div>
 
+      {isProrated && (
+        <div className="rounded-md border border-sky-200 bg-sky-50/60 p-3 space-y-3">
+          <div className="text-sm font-medium text-sky-900">Days covered</div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <Input
+              label="From"
+              type="date"
+              min={monthKey ? `${monthKey}-01` : undefined}
+              max={
+                monthKey
+                  ? `${monthKey}-${String(daysInSelectedMonth).padStart(2, "0")}`
+                  : undefined
+              }
+              error={errors.period_start?.message}
+              {...register("period_start")}
+            />
+            <Input
+              label="To"
+              type="date"
+              min={monthKey ? `${monthKey}-01` : undefined}
+              max={
+                monthKey
+                  ? `${monthKey}-${String(daysInSelectedMonth).padStart(2, "0")}`
+                  : undefined
+              }
+              error={errors.period_end?.message}
+              {...register("period_end")}
+            />
+          </div>
+          {proration ? (
+            <p className="text-sm text-sky-900">
+              <strong>{proration.days}</strong> of {proration.daysInMonth} days × $
+              {proration.dailyRate.toFixed(2)}/day ={" "}
+              <strong>${proration.amount.toLocaleString(undefined, { minimumFractionDigits: 2 })}</strong>
+              <span className="block text-xs text-sky-900/70 mt-0.5">
+                Rent owed for this month becomes ${proration.amount.toLocaleString()} instead of $
+                {leaseRent.toLocaleString()}. The amount below is filled in for you — change it if
+                they paid something different.
+              </span>
+            </p>
+          ) : (
+            <p className="text-xs text-sky-900/70">
+              {leaseRent > 0
+                ? "Pick the first and last day this payment covers."
+                : "Choose a lease to work out the daily rate."}
+            </p>
+          )}
+        </div>
+      )}
+
       <Input
         label="Amount"
         type="number"
@@ -282,8 +419,8 @@ export default function PaymentForm({ mode, paymentId, initial }: Props) {
             ? leaseDeposit > 0
               ? `Deposit on this lease: $${leaseDeposit.toLocaleString()}`
               : undefined
-            : isProrated && dailyRate > 0
-              ? `${daysInSelectedMonth}-day month at $${leaseRent.toLocaleString()}/mo — about $${dailyRate.toFixed(2)} per day`
+            : isProrated
+              ? undefined
               : selectedLease
                 ? `Monthly rent: $${leaseRent.toLocaleString()}`
                 : undefined

@@ -123,11 +123,19 @@ Every payment is tagged as **Rent**, **Prorated rent**, or **Security deposit**
 on the record-payment form (`/payments/new`, or "Record deposit" from the
 command palette).
 
-- **Prorated** is a part month — a mid-month move-in or move-out. It counts as
-  rent income like any other rent, but the month shows a blue *Prorated* badge
-  on Rent collection instead of an amber *Partial*, so a short month by
-  agreement doesn't read as an underpayment. The amount field shows that
-  month's daily rate (rent ÷ days in the month) to help you work it out.
+- **Prorated** is a part month — a mid-month move-in or move-out. Pick the
+  days it covers (prefilled from the lease's start or end date) and the amount
+  is worked out for you: `monthly rent ÷ days in that month × days covered`,
+  with both ends counted. A whole month always comes to the exact monthly rent
+  rather than a rounded daily rate.
+- The figure is stored on the payment as `prorated_rent`, so that month is
+  measured against the short rent instead of a full month — Rent collection
+  and the tenant ledger both show the prorated amount as the rent due, and the
+  ledger no longer carries a phantom balance. Paying less than the prorated
+  figure still shows as a shortfall.
+- Prorated counts as rent income like any other rent; only deposits are
+  excluded. Rent collection shows a blue *Prorated* badge rather than an amber
+  *Partial*.
 
 - A deposit is money held for the tenant, not income, so deposit rows are left
   out of rent collection status, the P&L, and the cashflow charts. They still
