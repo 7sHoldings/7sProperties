@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { isDepositPayment, selectPayments } from "@/lib/payments";
+import PaymentTypeBadge from "@/components/ui/PaymentTypeBadge";
+import { paymentTypeLabel, paymentTypeOf, selectPayments } from "@/lib/payments";
 import { format } from "date-fns";
 import { createClient } from "@/lib/supabase/server";
 import EmptyState from "@/components/ui/EmptyState";
@@ -107,15 +108,7 @@ export default async function TenantPaymentsPage() {
                       {format(parseDbDate(p.for_month), "MMM yyyy")}
                     </td>
                     <td className="px-4 py-3">
-                      <span
-                        className={`text-xs px-2 py-0.5 rounded whitespace-nowrap ${
-                          isDepositPayment(p)
-                            ? "bg-indigo-50 text-indigo-800"
-                            : "bg-stone-100 text-stone-700"
-                        }`}
-                      >
-                        {isDepositPayment(p) ? "Deposit" : "Rent"}
-                      </span>
+                      <PaymentTypeBadge payment={p} />
                     </td>
                     <td className="px-4 py-3">{p.leases?.units?.properties?.name || "—"}</td>
                     <td className="px-4 py-3 text-stone-600 capitalize">
@@ -151,7 +144,7 @@ export default async function TenantPaymentsPage() {
                       {format(parseDbDate(p.payment_date), "MMM d, yyyy")}
                     </div>
                     <div className="text-xs text-stone-500">
-                      {isDepositPayment(p) ? "Deposit · " : ""}
+                      {paymentTypeOf(p) !== "rent" ? `${paymentTypeLabel(p)} · ` : ""}
                       For {format(parseDbDate(p.for_month), "MMM yyyy")} ·{" "}
                       {(p.payment_method || "—").replace("_", " ")}
                     </div>

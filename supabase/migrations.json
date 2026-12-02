@@ -75,6 +75,9 @@
     },
     {
       "file": "v13-payment-type.sql"
+    },
+    {
+      "file": "v14-payment-type-prorated.sql"
     }
   ]
 }

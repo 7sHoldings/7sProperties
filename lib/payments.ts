@@ -6,18 +6,38 @@
 // turning that failure into an empty list makes real payment history look
 // deleted. Everything here exists so that never happens again.
 
-export type PaymentType = "rent" | "deposit";
+export type PaymentType = "rent" | "deposit" | "prorated";
+
+export const PAYMENT_TYPE_LABELS: Record<PaymentType, string> = {
+  rent: "Rent",
+  deposit: "Deposit",
+  prorated: "Prorated",
+};
 
 /** Rows written before v13 have no payment_type — those are all rent. */
 export function paymentTypeOf(row: any): PaymentType {
-  return row?.payment_type === "deposit" ? "deposit" : "rent";
+  const value = row?.payment_type;
+  return value === "deposit" || value === "prorated" ? value : "rent";
+}
+
+export function paymentTypeLabel(row: any): string {
+  return PAYMENT_TYPE_LABELS[paymentTypeOf(row)];
 }
 
 export function isDepositPayment(row: any): boolean {
   return paymentTypeOf(row) === "deposit";
 }
 
-/** Rent only — what counts toward rent collection, income, and cashflow. */
+/** A part-month payment. Still rent income — only the amount is short. */
+export function isProratedPayment(row: any): boolean {
+  return paymentTypeOf(row) === "prorated";
+}
+
+/**
+ * Rent income — what counts toward rent collection, income, and cashflow.
+ * Prorated rent belongs here: a short month is still earned rent. Only a
+ * deposit is excluded, because that money is held for the tenant.
+ */
 export function rentOnly<T>(rows: T[]): T[] {
   return rows.filter((r) => !isDepositPayment(r));
 }
@@ -38,6 +58,20 @@ export function isMissingPaymentTypeColumn(error: any): boolean {
     code === "PGRST204" ||
     /does not exist|schema cache/i.test(text)
   );
+}
+
+/**
+ * True when a write was rejected because the database's payment_type CHECK
+ * doesn't allow the value yet — v13 is applied but v14 (which adds
+ * 'prorated') is not. The value is never quietly changed to one that would
+ * pass; the caller reports this instead.
+ */
+export function isPaymentTypeNotAllowed(error: any): boolean {
+  if (!error) return false;
+  const code = String(error.code || "");
+  const text = `${error.message || ""} ${error.details || ""} ${error.hint || ""}`;
+  // 23514 = check_violation
+  return code === "23514" && /payment_type/i.test(text);
 }
 
 // The Supabase client infers a row type from the literal select string, and a
@@ -86,21 +120,42 @@ export async function selectPayments<T = any>(
 /**
  * Insert/update a payments row that carries payment_type, retrying without the
  * field if the column isn't there yet. Rent behaves exactly as it did before
- * the field existed. A deposit is NOT silently downgraded to rent — that would
- * corrupt rent totals — so the caller gets `missingColumn` and can say so.
+ * the field existed. A deposit or a prorated payment is NOT silently
+ * downgraded to rent — that would corrupt rent totals — so the caller gets a
+ * flag and can say which migration is outstanding.
  */
 export async function writePaymentRow<T = any>(
   build: (withType: boolean) => PromiseLike<{ data: any; error: any }>,
   paymentType: PaymentType
-): Promise<{ data: T | null; error: any; missingColumn: boolean }> {
+): Promise<{
+  data: T | null;
+  error: any;
+  missingColumn: boolean;
+  typeNotAllowed: boolean;
+}> {
   const res = await build(true);
-  if (!res.error) return { ...res, missingColumn: false };
-  if (!isMissingPaymentTypeColumn(res.error)) return { ...res, missingColumn: false };
-  if (paymentType === "deposit") {
-    return { data: null, error: res.error, missingColumn: true };
+  if (!res.error) {
+    return { ...res, missingColumn: false, typeNotAllowed: false };
   }
+
+  // Column is there but this value isn't permitted yet (v14 pending).
+  if (isPaymentTypeNotAllowed(res.error)) {
+    return { data: null, error: res.error, missingColumn: false, typeNotAllowed: true };
+  }
+
+  if (!isMissingPaymentTypeColumn(res.error)) {
+    return { ...res, missingColumn: false, typeNotAllowed: false };
+  }
+
+  // Without the column every row is rent by definition, so only a plain rent
+  // payment can be written truthfully.
+  if (paymentType !== "rent") {
+    return { data: null, error: res.error, missingColumn: true, typeNotAllowed: false };
+  }
+
   const fallback = await build(false);
-  return { ...fallback, missingColumn: true };
+  return { ...fallback, missingColumn: true, typeNotAllowed: false };
 }
 
 export const PAYMENT_TYPE_MIGRATION = "supabase/v13-payment-type.sql";
+export const PRORATED_MIGRATION = "supabase/v14-payment-type-prorated.sql";

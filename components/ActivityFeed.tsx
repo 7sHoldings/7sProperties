@@ -1,5 +1,5 @@
 import { format, formatDistanceToNow } from "date-fns";
-import { isDepositPayment, selectPayments } from "@/lib/payments";
+import { isDepositPayment, isProratedPayment, selectPayments } from "@/lib/payments";
 import Link from "next/link";
 import { DollarSign, Receipt, Wrench, Users, Wallet } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
@@ -75,9 +75,13 @@ export default async function ActivityFeed() {
       id: `pay-${p.id}`,
       type: "payment",
       date: p.created_at,
-      title: `${isDepositPayment(p) ? "Deposit" : "Payment"} from ${
-        p.leases?.tenants?.full_name || "tenant"
-      }`,
+      title: `${
+        isDepositPayment(p)
+          ? "Deposit"
+          : isProratedPayment(p)
+            ? "Prorated rent"
+            : "Payment"
+      } from ${p.leases?.tenants?.full_name || "tenant"}`,
       subtitle: format(parseDbDate(p.payment_date), "MMM d, yyyy"),
       href: `/payments/${p.id}/edit`,
       amount: Number(p.amount),

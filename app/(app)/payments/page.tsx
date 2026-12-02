@@ -6,6 +6,7 @@ import PaymentsList from "@/components/lists/PaymentsList";
 import StatusBadge from "@/components/ui/StatusBadge";
 import {
   PAYMENT_TYPE_MIGRATION,
+  isProratedPayment,
   rentOnly,
   selectPaymentsWithStatus,
 } from "@/lib/payments";
@@ -48,6 +49,12 @@ export default async function PaymentsPage() {
     acc[p.lease_id] = (acc[p.lease_id] || 0) + Number(p.amount);
     return acc;
   }, {});
+
+  // A prorated month is a part month by agreement, not an underpayment, so it
+  // is labelled rather than flagged amber.
+  const proratedLeases = new Set(
+    (monthPayments.rows as any[]).filter(isProratedPayment).map((p: any) => p.lease_id)
+  );
 
   const expected = leases.reduce((s, l) => s + Number(l.monthly_rent), 0);
   const collected = (Object.values(paymentsByLease) as number[]).reduce(
@@ -118,7 +125,8 @@ export default async function PaymentsPage() {
                   const paid = paymentsByLease[l.id] || 0;
                   const rent = Number(l.monthly_rent);
                   const isPaid = paid >= rent;
-                  const isPartial = paid > 0 && paid < rent;
+                  const isProratedMonth = proratedLeases.has(l.id);
+                  const isPartial = !isProratedMonth && paid > 0 && paid < rent;
                   return (
                     <tr key={l.id} className="border-t border-stone-100">
                       <td className="px-4 py-3">
@@ -139,6 +147,8 @@ export default async function PaymentsPage() {
                       <td className="px-4 py-3 text-center">
                         {isPaid ? (
                           <StatusBadge tone="green">Paid</StatusBadge>
+                        ) : isProratedMonth ? (
+                          <StatusBadge tone="blue">Prorated</StatusBadge>
                         ) : isPartial ? (
                           <StatusBadge tone="amber">Partial</StatusBadge>
                         ) : (
@@ -164,7 +174,8 @@ export default async function PaymentsPage() {
               const paid = paymentsByLease[l.id] || 0;
               const rent = Number(l.monthly_rent);
               const isPaid = paid >= rent;
-              const isPartial = paid > 0 && paid < rent;
+              const isProratedMonth = proratedLeases.has(l.id);
+              const isPartial = !isProratedMonth && paid > 0 && paid < rent;
               return (
                 <div key={l.id} className="p-3">
                   <div className="flex justify-between items-start">
@@ -176,6 +187,8 @@ export default async function PaymentsPage() {
                     </div>
                     {isPaid ? (
                       <StatusBadge tone="green">Paid</StatusBadge>
+                    ) : isProratedMonth ? (
+                      <StatusBadge tone="blue">Prorated</StatusBadge>
                     ) : isPartial ? (
                       <StatusBadge tone="amber">Partial</StatusBadge>
                     ) : (

@@ -1,5 +1,5 @@
 "use client";
-import { isDepositPayment, selectPayments } from "@/lib/payments";
+import { paymentTypeLabel, selectPayments } from "@/lib/payments";
 
 import { useState } from "react";
 import { toast } from "sonner";
@@ -56,7 +56,7 @@ export default function CsvExportButtons({ year }: { year: number }) {
       rows.push([
         p.payment_date,
         p.for_month,
-        isDepositPayment(p) ? "Deposit" : "Rent",
+        paymentTypeLabel(p),
         p.leases?.tenants?.full_name || "",
         p.leases?.units?.properties?.name || "",
         p.payment_method || "",

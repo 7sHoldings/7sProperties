@@ -8,7 +8,7 @@ import ListControls from "@/components/ui/ListControls";
 import DeleteButton from "@/components/DeleteButton";
 import ProcessorStatusBadge from "@/components/ui/ProcessorStatusBadge";
 import { parseDbDate } from "@/lib/dates";
-import { paymentTypeOf } from "@/lib/payments";
+import { PAYMENT_TYPE_LABELS, paymentTypeOf, type PaymentType } from "@/lib/payments";
 
 const SORTS = [
   { value: "date_desc", label: "Date (newest)" },
@@ -18,8 +18,9 @@ const SORTS = [
 ];
 
 const TYPES = [
-  { value: "all", label: "Rent + deposits" },
+  { value: "all", label: "All types" },
   { value: "rent", label: "Rent only" },
+  { value: "prorated", label: "Prorated only" },
   { value: "deposit", label: "Deposits only" },
 ];
 
@@ -123,10 +124,21 @@ export default function PaymentsList({ payments, properties }: Props) {
 
   const counted = filtered.filter((p) => p.processor_status !== "failed");
   const totalAmount = counted.reduce((s, p) => s + Number(p.amount), 0);
-  const depositTotal = counted
-    .filter((p) => paymentTypeOf(p) === "deposit")
-    .reduce((s, p) => s + Number(p.amount), 0);
+  const sumOfType = (t: PaymentType) =>
+    counted.filter((p) => paymentTypeOf(p) === t).reduce((s, p) => s + Number(p.amount), 0);
+  const depositTotal = sumOfType("deposit");
+  const proratedTotal = sumOfType("prorated");
+  // Prorated is rent income, so it sits inside the rent figure and is only
+  // called out separately when there is some to call out.
   const rentTotal = totalAmount - depositTotal;
+  const breakdown = [
+    `rent $${rentTotal.toLocaleString()}`,
+    proratedTotal > 0 ? `of which prorated $${proratedTotal.toLocaleString()}` : null,
+    depositTotal > 0 ? `deposits $${depositTotal.toLocaleString()}` : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  const showBreakdown = depositTotal > 0 || proratedTotal > 0;
 
   return (
     <>
@@ -215,10 +227,9 @@ export default function PaymentsList({ payments, properties }: Props) {
                 <tr className="bg-stone-50 border-t border-stone-200 font-medium">
                   <td className="px-4 py-2 text-stone-600" colSpan={7}>
                     Filtered total
-                    {depositTotal > 0 && (
+                    {showBreakdown && (
                       <span className="ml-2 font-normal text-xs text-stone-500">
-                        (rent ${rentTotal.toLocaleString()} · deposits $
-                        {depositTotal.toLocaleString()})
+                        ({breakdown})
                       </span>
                     )}
                   </td>
@@ -281,10 +292,8 @@ export default function PaymentsList({ payments, properties }: Props) {
                 <span>Filtered total</span>
                 <span className="text-green-700">${totalAmount.toLocaleString()}</span>
               </div>
-              {depositTotal > 0 && (
-                <div className="text-xs font-normal text-stone-500 mt-0.5">
-                  rent ${rentTotal.toLocaleString()} · deposits ${depositTotal.toLocaleString()}
-                </div>
+              {showBreakdown && (
+                <div className="text-xs font-normal text-stone-500 mt-0.5">{breakdown}</div>
               )}
             </div>
           </div>
@@ -294,14 +303,16 @@ export default function PaymentsList({ payments, properties }: Props) {
   );
 }
 
-function TypeBadge({ type }: { type: "rent" | "deposit" }) {
+function TypeBadge({ type }: { type: PaymentType }) {
+  const tone =
+    type === "deposit"
+      ? "bg-indigo-50 text-indigo-800"
+      : type === "prorated"
+        ? "bg-sky-50 text-sky-800"
+        : "bg-stone-100 text-stone-700";
   return (
-    <span
-      className={`text-xs px-2 py-0.5 rounded whitespace-nowrap ${
-        type === "deposit" ? "bg-indigo-50 text-indigo-800" : "bg-stone-100 text-stone-700"
-      }`}
-    >
-      {type === "deposit" ? "Deposit" : "Rent"}
+    <span className={`text-xs px-2 py-0.5 rounded whitespace-nowrap ${tone}`}>
+      {PAYMENT_TYPE_LABELS[type]}
     </span>
   );
 }

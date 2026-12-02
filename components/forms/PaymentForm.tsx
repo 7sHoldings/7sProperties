@@ -13,10 +13,16 @@ import { Input, Select, Textarea } from "@/components/ui/FormField";
 import Button from "@/components/ui/Button";
 import PendingFilesInput from "@/components/PendingFilesInput";
 import { uploadPendingFiles } from "@/lib/uploadPending";
-import { PAYMENT_TYPE_MIGRATION, writePaymentRow } from "@/lib/payments";
+import {
+  PAYMENT_TYPE_LABELS,
+  PAYMENT_TYPE_MIGRATION,
+  PRORATED_MIGRATION,
+  writePaymentRow,
+} from "@/lib/payments";
 
 const TYPES = [
   { value: "rent", label: "Rent" },
+  { value: "prorated", label: "Prorated rent" },
   { value: "deposit", label: "Security deposit" },
 ];
 
@@ -80,9 +86,22 @@ export default function PaymentForm({ mode, paymentId, initial }: Props) {
 
   const paymentType = watch("payment_type");
   const selectedLeaseId = watch("lease_id");
+  const forMonth = watch("for_month");
   const isDeposit = paymentType === "deposit";
+  const isProrated = paymentType === "prorated";
   const selectedLease = leases.find((l: any) => l.id === selectedLeaseId);
   const leaseDeposit = Number(selectedLease?.security_deposit) || 0;
+  const leaseRent = Number(selectedLease?.monthly_rent) || 0;
+
+  // Daily rate for the month being paid, so a part-month amount is easy to
+  // work out: rent ÷ days in that month.
+  const daysInSelectedMonth = (() => {
+    if (!forMonth || !/^\d{4}-\d{2}$/.test(String(forMonth))) return 0;
+    const [y, m] = String(forMonth).split("-").map(Number);
+    return new Date(y, m, 0).getDate();
+  })();
+  const dailyRate =
+    leaseRent > 0 && daysInSelectedMonth > 0 ? leaseRent / daysInSelectedMonth : 0;
 
   async function onSubmit(values: PaymentInput) {
     const {
@@ -103,16 +122,27 @@ export default function PaymentForm({ mode, paymentId, initial }: Props) {
       notes: values.notes || null,
     };
     // payment_type only goes on the row when the column exists. A rent payment
-    // falls back to the pre-v13 shape; a deposit never silently saves as rent.
+    // falls back to the pre-v13 shape; a deposit or prorated payment is never
+    // silently saved as rent, since that would overstate rent collected.
     const withTypeField = (withType: boolean) =>
       withType ? { ...payload, payment_type: values.payment_type } : payload;
-    const migrationHint = `Deposits need the ${PAYMENT_TYPE_MIGRATION} migration — run it in the Supabase SQL Editor, then save again.`;
+    const typeLabel = PAYMENT_TYPE_LABELS[values.payment_type].toLowerCase();
+    const describeFailure = (missingColumn: boolean, typeNotAllowed: boolean) => {
+      if (typeNotAllowed) {
+        return `Saving a ${typeLabel} payment needs the ${PRORATED_MIGRATION} migration. It applies automatically when the latest deploy lands — try again in a minute.`;
+      }
+      if (missingColumn) {
+        return `Saving a ${typeLabel} payment needs the ${PAYMENT_TYPE_MIGRATION} migration to be applied first.`;
+      }
+      return null;
+    };
 
     if (mode === "create") {
       const {
         data: created,
         error,
         missingColumn,
+        typeNotAllowed,
       } = await writePaymentRow(
         (withType) =>
           supabase
@@ -123,7 +153,7 @@ export default function PaymentForm({ mode, paymentId, initial }: Props) {
         values.payment_type
       );
       if (error) {
-        toast.error(missingColumn ? migrationHint : error.message);
+        toast.error(describeFailure(missingColumn, typeNotAllowed) || error.message);
         return;
       }
 
@@ -131,7 +161,12 @@ export default function PaymentForm({ mode, paymentId, initial }: Props) {
         await uploadPendingFiles(supabase, user.id, created.id, "payment", pendingFiles);
       }
 
-      const noun = values.payment_type === "deposit" ? "Deposit" : "Payment";
+      const noun =
+        values.payment_type === "deposit"
+          ? "Deposit"
+          : values.payment_type === "prorated"
+            ? "Prorated rent"
+            : "Payment";
       toast.success(
         pendingFiles.length > 0
           ? `${noun} recorded with ${pendingFiles.length} file${pendingFiles.length === 1 ? "" : "s"}`
@@ -142,13 +177,13 @@ export default function PaymentForm({ mode, paymentId, initial }: Props) {
       return;
     }
 
-    const { error, missingColumn } = await writePaymentRow(
+    const { error, missingColumn, typeNotAllowed } = await writePaymentRow(
       (withType) =>
         supabase.from("payments").update(withTypeField(withType)).eq("id", paymentId!).select().single(),
       values.payment_type
     );
     if (error) {
-      toast.error(missingColumn ? migrationHint : error.message);
+      toast.error(describeFailure(missingColumn, typeNotAllowed) || error.message);
       return;
     }
     toast.success("Payment updated");
@@ -195,7 +230,9 @@ export default function PaymentForm({ mode, paymentId, initial }: Props) {
         hint={
           isDeposit
             ? "Security deposits are held for the tenant — they are tracked separately from rent and left out of income totals."
-            : "Regular monthly rent. Counts toward rent collection and income."
+            : isProrated
+              ? "Part of a month, e.g. a mid-month move-in or move-out. Counts as rent income, but the month won't be flagged as underpaid."
+              : "Regular monthly rent. Counts toward rent collection and income."
         }
         error={errors.payment_type?.message}
         {...register("payment_type")}
@@ -241,11 +278,15 @@ export default function PaymentForm({ mode, paymentId, initial }: Props) {
         inputMode="decimal"
         required
         hint={
-          isDeposit && leaseDeposit > 0
-            ? `Deposit on this lease: $${leaseDeposit.toLocaleString()}`
-            : !isDeposit && selectedLease
-              ? `Monthly rent: $${Number(selectedLease.monthly_rent).toLocaleString()}`
+          isDeposit
+            ? leaseDeposit > 0
+              ? `Deposit on this lease: $${leaseDeposit.toLocaleString()}`
               : undefined
+            : isProrated && dailyRate > 0
+              ? `${daysInSelectedMonth}-day month at $${leaseRent.toLocaleString()}/mo — about $${dailyRate.toFixed(2)} per day`
+              : selectedLease
+                ? `Monthly rent: $${leaseRent.toLocaleString()}`
+                : undefined
         }
         error={errors.amount?.message}
         {...register("amount")}
@@ -277,7 +318,13 @@ export default function PaymentForm({ mode, paymentId, initial }: Props) {
           Cancel
         </Link>
         <Button type="submit" loading={isSubmitting} size="lg">
-          {mode === "create" ? (isDeposit ? "Save deposit" : "Save payment") : "Save changes"}
+          {mode === "create"
+            ? isDeposit
+              ? "Save deposit"
+              : isProrated
+                ? "Save prorated rent"
+                : "Save payment"
+            : "Save changes"}
         </Button>
       </div>
     </form>

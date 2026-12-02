@@ -1,4 +1,5 @@
 "use client";
+import { paymentTypeOf } from "@/lib/payments";
 
 import { Suspense, use, useEffect, useState } from "react";
 import Link from "next/link";
@@ -59,7 +60,7 @@ export default function EditPaymentPage({
               paymentId={id}
               initial={{
                 lease_id: payment.lease_id,
-                payment_type: payment.payment_type === "deposit" ? "deposit" : "rent",
+                payment_type: paymentTypeOf(payment),
                 payment_date: payment.payment_date,
                 for_month: payment.for_month,
                 amount: payment.amount,

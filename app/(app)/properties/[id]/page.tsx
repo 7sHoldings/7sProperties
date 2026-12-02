@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { isDepositPayment, rentOnly, selectPayments } from "@/lib/payments";
+import PaymentTypeBadge from "@/components/ui/PaymentTypeBadge";
+import { rentOnly, selectPayments } from "@/lib/payments";
 import { notFound } from "next/navigation";
 import { format, subMonths, startOfMonth, startOfYear, differenceInCalendarDays, max as dMax, min as dMin } from "date-fns";
 import { createClient } from "@/lib/supabase/server";
@@ -276,11 +277,7 @@ export default async function PropertyDetailPage({
                 <li key={p.id} className="flex justify-between py-2">
                   <span>
                     {p.leases?.tenants?.full_name || "—"}
-                    {isDepositPayment(p) && (
-                      <span className="ml-1.5 text-xs px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-800">
-                        Deposit
-                      </span>
-                    )}
+                    <PaymentTypeBadge payment={p} hideRent className="ml-1.5" />
                   </span>
                   <span className="text-green-700">${Number(p.amount).toLocaleString()}</span>
                 </li>

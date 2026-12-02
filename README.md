@@ -119,8 +119,15 @@ supabase/schema.sql         # Database schema (run once)
 
 ## Payments: rent vs. security deposit
 
-Every payment is tagged as **Rent** or **Security deposit** on the record-payment
-form (`/payments/new`, or "Record deposit" from the command palette).
+Every payment is tagged as **Rent**, **Prorated rent**, or **Security deposit**
+on the record-payment form (`/payments/new`, or "Record deposit" from the
+command palette).
+
+- **Prorated** is a part month — a mid-month move-in or move-out. It counts as
+  rent income like any other rent, but the month shows a blue *Prorated* badge
+  on Rent collection instead of an amber *Partial*, so a short month by
+  agreement doesn't read as an underpayment. The amount field shows that
+  month's daily rate (rent ÷ days in the month) to help you work it out.
 
 - A deposit is money held for the tenant, not income, so deposit rows are left
   out of rent collection status, the P&L, and the cashflow charts. They still
