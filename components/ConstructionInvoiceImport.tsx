@@ -73,6 +73,51 @@ export default function ConstructionInvoiceImport({ projectId, projectName }: Pr
       });
   }, [open]);
 
+  /**
+   * A blank file in exactly the shape the importer reads. Filling this in —
+   * by hand, or by handing a builder's PDF to Claude and asking for it back as
+   * this template — avoids any guessing at import time.
+   */
+  function downloadTemplate() {
+    const tagExamples = projects.length
+      ? projects.slice(0, 2).map((p) => p.propertyName || p.name)
+      : ["503 W Spruce St", "505 W Spruce St"];
+    const both = tagExamples.join(" and ");
+    const today = new Date().toISOString().slice(0, 10);
+
+    const rows = [
+      ["Date", "Num", "Description", "Memo", "Category", "Tag", "Amount"],
+      [today, "1001", "Main Street Lumber", "framing pack", "Framing", tagExamples[0], "-4250.00"],
+      [
+        today,
+        "",
+        "International Plumbing",
+        "rough ins",
+        "Plumbing",
+        tagExamples[1] || tagExamples[0],
+        "-9860.00",
+      ],
+      [today, "", "Copley Surveying", "form surveys", "Misc.", both, "-600.00"],
+      ["", "", "TOTAL OUTFLOWS", "", "", "", "-14710.00"],
+    ];
+
+    const csv = rows
+      .map((r) =>
+        r
+          .map((cell) => (/[",\n]/.test(cell) ? `"${cell.replace(/"/g, '""')}"` : cell))
+          .join(",")
+      )
+      .join("\n");
+
+    const blob = new Blob([`﻿${csv}`], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "build-costs-template.csv";
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
   function reset() {
     setFile(null);
     setInvoice(null);
@@ -354,6 +399,16 @@ export default function ConstructionInvoiceImport({ projectId, projectName }: Pr
             dates, categories and tags, so the figures come across exactly. PDFs are read too,
             but only if they contain real text; a scanned invoice can&apos;t be read.
           </p>
+          <div className="mt-4 pt-4 border-t border-stone-100 max-w-md mx-auto">
+            <button onClick={downloadTemplate} className="text-sm text-teal-700 hover:underline">
+              Download a blank template
+            </button>
+            <p className="text-xs text-stone-500 mt-1">
+              For costs that only exist on paper: fill this in (or have Claude fill it from the
+              builder&apos;s PDF) and upload it here. One file can hold many suppliers and both
+              houses — the <strong>Tag</strong> column decides which build each row goes to.
+            </p>
+          </div>
         </div>
       ) : isLedger ? (
         <>
