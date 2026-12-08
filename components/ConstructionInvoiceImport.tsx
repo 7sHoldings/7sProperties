@@ -24,6 +24,16 @@ type Props = {
   projectName: string;
 };
 
+/** What a pending import would re-create that the build already holds. */
+type ClashReport = {
+  rows: number;
+  amount: number;
+  /** Which earlier file those rows came from, where the notes still say. */
+  files: string[];
+  /** The lookup itself failed, so "no clashes" would be a guess. */
+  checkFailed: boolean;
+};
+
 const TEMPLATE_FILENAME = "build-costs-template.csv";
 
 export default function ConstructionInvoiceImport({ projectId, projectName }: Props) {
@@ -45,6 +55,10 @@ export default function ConstructionInvoiceImport({ projectId, projectName }: Pr
   // stack of till receipts is what the owner paid for. Asking once beats a
   // column in the template that every row has to repeat.
   const [costsPaidBy, setCostsPaidBy] = useState<"owner" | "builder">("builder");
+  // Rows this file would create that the build already has. Nothing is written
+  // while this is non-empty unless the owner says so explicitly.
+  const [clashes, setClashes] = useState<ClashReport | null>(null);
+  const [overrideClash, setOverrideClash] = useState(false);
 
   // Other builds are needed so a tagged cost reaches the right house.
   useEffect(() => {
@@ -187,12 +201,16 @@ export default function ConstructionInvoiceImport({ projectId, projectName }: Pr
     setFile(null);
     setLedger(null);
     setRows([]);
+    setClashes(null);
+    setOverrideClash(false);
     if (inputRef.current) inputRef.current.value = "";
   }
 
   async function handleFile(picked: File) {
     setReading(true);
     setFile(picked);
+    setClashes(null);
+    setOverrideClash(false);
     try {
       const form = new FormData();
       form.append("file", picked);
@@ -256,6 +274,44 @@ export default function ConstructionInvoiceImport({ projectId, projectName }: Pr
       ).size + paymentAssignments.length,
     [costAssignments, paymentAssignments]
   );
+
+  /**
+   * A second upload of the same report is the easy mistake to make, and it is
+   * invisible afterwards: the totals simply double. So before writing, ask the
+   * database which of these rows it already holds -- matched on build, date,
+   * amount and description, which survives the file being renamed.
+   */
+  async function findClashes(
+    candidates: { project_id: string; expense_date: string; amount: number; description: string }[]
+  ): Promise<ClashReport> {
+    const projectIds = Array.from(new Set(candidates.map((c) => c.project_id)));
+    const { data, error } = await supabase
+      .from("construction_expenses")
+      .select("project_id, expense_date, amount, description, notes")
+      .in("project_id", projectIds);
+    if (error) {
+      // Never block a legitimate import on a failed lookup, but do not claim
+      // the file is clean either.
+      return { rows: 0, amount: 0, files: [], checkFailed: true };
+    }
+    const key = (r: any) =>
+      `${r.project_id}|${r.expense_date}|${Number(r.amount).toFixed(2)}|${String(r.description).trim()}`;
+    const existing = new Map<string, any>();
+    (data || []).forEach((r) => existing.set(key(r), r));
+
+    let rowsHit = 0;
+    let amount = 0;
+    const files = new Set<string>();
+    for (const c of candidates) {
+      const hit = existing.get(key(c));
+      if (!hit) continue;
+      rowsHit += 1;
+      amount += Number(c.amount) || 0;
+      const first = String(hit.notes || "").split("\n")[0];
+      if (first.startsWith("Imported from ")) files.add(first.slice("Imported from ".length));
+    }
+    return { rows: rowsHit, amount: round2(amount), files: Array.from(files), checkFailed: false };
+  }
 
   function setRow(index: number, patch: Partial<ReviewRow>) {
     setRows((prev) => prev.map((r) => (r.index === index ? { ...r, ...patch } : r)));
@@ -332,6 +388,16 @@ export default function ConstructionInvoiceImport({ projectId, projectName }: Pr
           .filter(Boolean)
           .join("\n"),
       }));
+
+      const report = await findClashes([...payload, ...paymentPayload]);
+      if (report.rows > 0 && !overrideClash) {
+        setClashes(report);
+        toast.error("This looks like it has been imported already — nothing was saved");
+        return;
+      }
+      if (report.checkFailed) {
+        toast.warning("Could not check for duplicates; compare the totals after saving.");
+      }
 
       let { data: created, error } = await supabase
         .from("construction_expenses")
@@ -538,6 +604,31 @@ export default function ConstructionInvoiceImport({ projectId, projectName }: Pr
                   {p.name}: ${p.amount.toLocaleString()}
                 </span>
               ))}
+            </div>
+          )}
+
+          {clashes && clashes.rows > 0 && (
+            <div className="px-4 py-3 border-b border-rose-200 bg-rose-50">
+              <div className="text-sm font-medium text-rose-900">
+                Already imported — nothing was saved
+              </div>
+              <p className="text-sm text-rose-800 mt-1">
+                {clashes.rows} of these {rowCount} row{rowCount === 1 ? "" : "s"} are already in
+                this build, worth ${clashes.amount.toLocaleString()}
+                {clashes.files.length > 0 && <> (from {clashes.files.join(", ")})</>}. Saving again
+                would count that money twice.
+              </p>
+              <label className="flex items-start gap-2 mt-2 text-sm text-rose-900">
+                <input
+                  type="checkbox"
+                  checked={overrideClash}
+                  onChange={(e) => setOverrideClash(e.target.checked)}
+                  className="mt-0.5 rounded border-rose-300"
+                />
+                <span>
+                  These really are separate charges that happen to match — add them anyway
+                </span>
+              </label>
             </div>
           )}
 
