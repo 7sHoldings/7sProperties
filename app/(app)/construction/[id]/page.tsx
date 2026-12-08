@@ -10,6 +10,13 @@ import PropertyPhotoGallery from "@/components/PropertyPhotoGallery";
 import { parseDbDate } from "@/lib/dates";
 import { isBuilderPayment, normalizeCategory, splitTotals } from "@/lib/construction";
 
+function money(n: number): string {
+  return n.toLocaleString("en-US", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+}
+
 const STATUS_LABEL: Record<string, string> = {
   planning: "Planning",
   in_progress: "In progress",
@@ -169,23 +176,27 @@ export default async function ConstructionDetailPage({
       >
         <Stat
           label="What the house cost"
-          value={`$${spent.toLocaleString()}`}
-          hint={`${costRows.length} ${costRows.length === 1 ? "entry" : "entries"}`}
+          value={`$${money(spent)}`}
+          hint={
+            totals.builderPaidCost > 0 && totals.ownerPaidCost > 0
+              ? `$${money(totals.builderPaidCost)} builder · $${money(totals.ownerPaidCost)} you`
+              : `${costRows.length} ${costRows.length === 1 ? "entry" : "entries"}`
+          }
         />
         {builderRows.length > 0 ? (
           <>
             <Stat
-              label="Paid to the builder"
-              value={`$${totals.paidToBuilder.toLocaleString()}`}
+              label="Money you gave the builder"
+              value={`$${money(totals.paidToBuilder)}`}
               hint={`${builderRows.length} ${builderRows.length === 1 ? "payment" : "payments"}`}
             />
             <Stat
               label={totals.balance >= 0 ? "Builder still holds" : "You still owe the builder"}
-              value={`$${Math.abs(totals.balance).toLocaleString()}`}
+              value={`$${money(Math.abs(totals.balance))}`}
               hint={
                 totals.balance >= 0
-                  ? "paid more than has been spent"
-                  : "spent more than you have paid"
+                  ? "given to him, not yet spent"
+                  : "he spent beyond what you gave"
               }
               tone={totals.balance >= 0 ? undefined : "rose"}
             />
@@ -201,6 +212,36 @@ export default async function ConstructionDetailPage({
           </>
         )}
       </div>
+
+      {builderRows.length > 0 && (
+        <p className="text-sm text-stone-600 bg-stone-50 border border-stone-200 rounded-lg px-3 py-2 mb-5">
+          The builder spent{" "}
+          <span className="font-medium text-stone-800">${money(totals.builderPaidCost)}</span> and
+          you gave him{" "}
+          <span className="font-medium text-stone-800">${money(totals.paidToBuilder)}</span>, so{" "}
+          {totals.balance >= 0 ? (
+            <>
+              he is holding{" "}
+              <span className="font-medium text-stone-800">${money(totals.balance)}</span> he has
+              not spent yet.
+            </>
+          ) : (
+            <>
+              he is{" "}
+              <span className="font-medium text-rose-700">${money(Math.abs(totals.balance))}</span>{" "}
+              out of pocket.
+            </>
+          )}
+          {totals.ownerPaidCost > 0 && (
+            <>
+              {" "}
+              On top of that you bought{" "}
+              <span className="font-medium text-stone-800">${money(totals.ownerPaidCost)}</span>{" "}
+              yourself, which the advances never covered.
+            </>
+          )}
+        </p>
+      )}
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-3 mb-3">
         <div id="add-expense" className="lg:col-span-2 scroll-mt-20 space-y-3">

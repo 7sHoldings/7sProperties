@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { Check, Copy, Download, FileUp, Loader2, X } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import Button from "@/components/ui/Button";
+import { isMissingPaidBy } from "@/lib/construction";
 import {
   TEMPLATE_HEADERS,
   round2,
@@ -40,6 +41,10 @@ export default function ConstructionInvoiceImport({ projectId, projectName }: Pr
   const [rows, setRows] = useState<ReviewRow[]>([]);
   const [knownCategories, setKnownCategories] = useState<string[]>([]);
   const [projectSpent, setProjectSpent] = useState<number | null>(null);
+  // One file comes from one place: a builder's report is what he paid for, a
+  // stack of till receipts is what the owner paid for. Asking once beats a
+  // column in the template that every row has to repeat.
+  const [costsPaidBy, setCostsPaidBy] = useState<"owner" | "builder">("builder");
 
   // Other builds are needed so a tagged cost reaches the right house.
   useEffect(() => {
@@ -300,6 +305,7 @@ export default function ConstructionInvoiceImport({ projectId, projectName }: Pr
           owner_id: user.id,
           project_id: b.projectId,
           entry_type: "cost",
+          paid_by: costsPaidBy,
           expense_date: dates[dates.length - 1] || fallbackDate,
           amount,
           category: b.category,
@@ -315,6 +321,8 @@ export default function ConstructionInvoiceImport({ projectId, projectName }: Pr
         owner_id: user.id,
         project_id: a.projectId,
         entry_type: "builder_payment",
+        // Handing money over is the owner paying, whoever spends it later.
+        paid_by: "owner",
         expense_date: a.row.date || fallbackDate,
         amount: a.amount,
         category: "builder_payment",
@@ -325,10 +333,20 @@ export default function ConstructionInvoiceImport({ projectId, projectName }: Pr
           .join("\n"),
       }));
 
-      const { data: created, error } = await supabase
+      let { data: created, error } = await supabase
         .from("construction_expenses")
         .insert([...payload, ...paymentPayload])
         .select("id, amount");
+      if (error && isMissingPaidBy(error)) {
+        // paid_by is newer than some deployments. Import the rows anyway --
+        // losing a whole file over one field would be the worse outcome.
+        const strip = ({ paid_by, ...rest }: any) => rest;
+        ({ data: created, error } = await supabase
+          .from("construction_expenses")
+          .insert([...payload.map(strip), ...paymentPayload.map(strip)])
+          .select("id, amount"));
+        if (!error) toast.warning("Imported, but 'who paid' needs migration v17 applied.");
+      }
       if (error) {
         toast.error(error.message);
         return;
@@ -522,6 +540,38 @@ export default function ConstructionInvoiceImport({ projectId, projectName }: Pr
               ))}
             </div>
           )}
+
+          <div className="px-4 py-3 border-b border-stone-100">
+            <div className="text-xs font-medium text-stone-600 mb-1.5">
+              Who paid for the costs in this file?
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {(
+                [
+                  ["builder", "The builder paid"],
+                  ["owner", "I paid myself"],
+                ] as const
+              ).map(([value, label]) => (
+                <button
+                  key={value}
+                  type="button"
+                  onClick={() => setCostsPaidBy(value)}
+                  className={`text-xs px-3 py-1.5 rounded-full border ${
+                    costsPaidBy === value
+                      ? "bg-teal-700 text-white border-teal-700"
+                      : "bg-white text-stone-700 border-stone-200 hover:bg-stone-50"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            <p className="text-xs text-stone-500 mt-1.5">
+              {costsPaidBy === "builder"
+                ? "A report from the builder — these come out of the advances you gave him."
+                : "Your own receipts — these were never covered by the advances."}
+            </p>
+          </div>
 
           <LedgerReview rows={rows} projects={projects} onChange={setRow} />
 

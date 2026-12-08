@@ -84,6 +84,9 @@
     },
     {
       "file": "v16-construction-entry-type.sql"
+    },
+    {
+      "file": "v17-construction-paid-by.sql"
     }
   ]
 }

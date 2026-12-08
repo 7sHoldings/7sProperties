@@ -15,7 +15,7 @@ import {
 import { Input, Select, Textarea } from "@/components/ui/FormField";
 import Button from "@/components/ui/Button";
 import Drawer from "@/components/ui/Drawer";
-import { entryTypeOf } from "@/lib/construction";
+import { entryTypeOf, isMissingPaidBy, paidByOf } from "@/lib/construction";
 import PendingFilesInput from "@/components/PendingFilesInput";
 import DocumentUpload from "@/components/DocumentUpload";
 import { uploadPendingFiles } from "@/lib/uploadPending";
@@ -71,6 +71,7 @@ type EditInitial = {
   vendor: string;
   notes: string;
   entry_type?: "cost" | "builder_payment";
+  paid_by?: "owner" | "builder";
 };
 
 
@@ -92,6 +93,7 @@ function emptyDefaults(
   return {
     project_id: projectId,
     entry_type: entryType,
+    paid_by: "owner",
     expense_date: format(new Date(), "yyyy-MM-dd"),
     amount: undefined,
     category: "materials",
@@ -141,6 +143,7 @@ export default function ConstructionExpenseForm({
         ? {
             project_id: projectId,
             entry_type: entryTypeOf(initial),
+            paid_by: paidByOf(initial),
             expense_date: initial.expense_date,
             amount: initial.amount,
             category: initialIsCustom ? CUSTOM_SENTINEL : initial.category,
@@ -174,6 +177,7 @@ export default function ConstructionExpenseForm({
 
   const selectedCategory = watch("category");
   const entryType = watch("entry_type");
+  const paidBy = watch("paid_by");
   const { ref: amountRegisterRef, ...amountRegister } = register("amount");
 
   async function onSubmit(values: ConstructionExpenseInput) {
@@ -207,6 +211,9 @@ export default function ConstructionExpenseForm({
 
     const payload = {
       entry_type: values.entry_type,
+      // An advance is always the owner paying the builder; only a cost can
+      // have been settled by either of them.
+      paid_by: values.entry_type === "builder_payment" ? "owner" : values.paid_by,
       expense_date: values.expense_date,
       amount: values.amount,
       category: finalCategory,
@@ -215,11 +222,23 @@ export default function ConstructionExpenseForm({
       notes: values.notes || null,
     };
 
+    // paid_by is newer than some deployments. If it is not there yet, save the
+    // rest of the row rather than losing the entry -- but never silently
+    // change a value the owner typed.
+    const { paid_by, ...payloadWithoutPaidBy } = payload;
+
     if (mode === "edit" && initial) {
-      const { error } = await supabase
+      let { error } = await supabase
         .from("construction_expenses")
         .update(payload)
         .eq("id", initial.id);
+      if (error && isMissingPaidBy(error)) {
+        ({ error } = await supabase
+          .from("construction_expenses")
+          .update(payloadWithoutPaidBy)
+          .eq("id", initial.id));
+        if (!error) toast.warning("Saved, but 'who paid' needs migration v17 applied.");
+      }
       if (error) {
         toast.error(error.message);
         return;
@@ -239,11 +258,19 @@ export default function ConstructionExpenseForm({
       return;
     }
 
-    const { data: created, error } = await supabase
+    let { data: created, error } = await supabase
       .from("construction_expenses")
       .insert({ owner_id: user.id, project_id: projectId, ...payload })
       .select()
       .single();
+    if (error && isMissingPaidBy(error)) {
+      ({ data: created, error } = await supabase
+        .from("construction_expenses")
+        .insert({ owner_id: user.id, project_id: projectId, ...payloadWithoutPaidBy })
+        .select()
+        .single());
+      if (!error) toast.warning("Saved, but 'who paid' needs migration v17 applied.");
+    }
     if (error) {
       toast.error(error.message);
       return;
@@ -310,6 +337,24 @@ export default function ConstructionExpenseForm({
             error={errors.entry_type?.message}
             {...register("entry_type")}
           />
+
+          <div className={entryType === "builder_payment" ? "hidden" : undefined}>
+            <Select
+              label="Who paid for it"
+              required
+              options={[
+                { value: "owner", label: "I paid for it myself" },
+                { value: "builder", label: "The builder paid for it" },
+              ]}
+              hint={
+                paidBy === "builder"
+                  ? "Comes out of the advances you gave him, so it counts against them."
+                  : "Your own money. The advances you gave the builder never covered it."
+              }
+              error={errors.paid_by?.message}
+              {...register("paid_by")}
+            />
+          </div>
 
           <div className={entryType === "builder_payment" ? "hidden" : undefined}>
             <div className="text-xs font-medium text-stone-600 mb-1.5">Quick category</div>

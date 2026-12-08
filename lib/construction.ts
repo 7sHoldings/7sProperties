@@ -20,30 +20,79 @@ export function isBuilderPayment(row: any): boolean {
   return entryTypeOf(row) === "builder_payment";
 }
 
+/**
+ * Who actually handed over the money for a build cost.
+ *
+ * `construction_expenses.paid_by` is added by
+ * supabase/v17-construction-paid-by.sql. Until that migration runs the column
+ * is simply absent from a `select("*")`, so the value is inferred instead:
+ * rows the importer wrote carry a note naming the file they came from, and a
+ * builder's report is by definition what the builder paid. Everything else
+ * reads as the owner's own spending, which is what a hand-entered row is.
+ */
+export type PaidBy = "owner" | "builder";
+
+export const PAID_BY_LABELS: Record<PaidBy, string> = {
+  owner: "Paid by me",
+  builder: "Paid by builder",
+};
+
+export function paidByOf(row: any): PaidBy {
+  if (row?.paid_by === "builder") return "builder";
+  if (row?.paid_by === "owner") return "owner";
+  // Column not there yet - fall back to where the row came from.
+  return String(row?.notes || "").startsWith("Imported from") ? "builder" : "owner";
+}
+
+/**
+ * True when a write failed only because `paid_by` is not in the database yet
+ * -- the migration has not run, or PostgREST is still serving a stale schema.
+ * The row itself is fine; it just has to go in without that one field.
+ */
+export function isMissingPaidBy(error: any): boolean {
+  if (!error) return false;
+  const code = String(error.code || "");
+  const text = `${error.message || ""} ${error.details || ""} ${error.hint || ""}`;
+  if (code === "42703" || code === "PGRST204") return /paid_by/.test(text) || code === "PGRST204";
+  return /paid_by/.test(text) && /(column|schema cache)/i.test(text);
+}
+
 export type BuildTotals = {
   /** What the house cost: materials, labour, permits. */
   cost: number;
+  /** Of that cost, what the builder paid for out of his advances. */
+  builderPaidCost: number;
+  /** Of that cost, what the owner bought directly. */
+  ownerPaidCost: number;
   /** Advances and draws handed to the builder. */
   paidToBuilder: number;
   /**
-   * Paid minus cost. Positive means the builder holds money not yet spent;
-   * negative means they have spent beyond what they have been given.
+   * Advances minus what the builder spent. Positive means he still holds
+   * money; negative means he has spent beyond what he was given.
+   *
+   * The owner's own purchases are deliberately left out: they were never
+   * funded by an advance, so counting them here would understate what the
+   * builder is owed.
    */
   balance: number;
 };
 
 export function splitTotals(rows: any[]): BuildTotals {
-  let cost = 0;
+  let builderPaidCost = 0;
+  let ownerPaidCost = 0;
   let paidToBuilder = 0;
   for (const r of rows || []) {
     const amount = Number(r.amount) || 0;
     if (isBuilderPayment(r)) paidToBuilder += amount;
-    else cost += amount;
+    else if (paidByOf(r) === "builder") builderPaidCost += amount;
+    else ownerPaidCost += amount;
   }
   return {
-    cost: round2(cost),
+    cost: round2(builderPaidCost + ownerPaidCost),
+    builderPaidCost: round2(builderPaidCost),
+    ownerPaidCost: round2(ownerPaidCost),
     paidToBuilder: round2(paidToBuilder),
-    balance: round2(paidToBuilder - cost),
+    balance: round2(paidToBuilder - builderPaidCost),
   };
 }
 

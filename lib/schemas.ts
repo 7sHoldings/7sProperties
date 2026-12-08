@@ -317,6 +317,12 @@ export const constructionExpenseSchema = z.object({
     (v) => (v === "" || v === null || v === undefined ? "cost" : v),
     z.enum(["cost", "builder_payment"])
   ),
+  // Who handed over the money. Only meaningful for a cost; an advance is by
+  // definition the owner paying the builder.
+  paid_by: z.preprocess(
+    (v) => (v === "" || v === null || v === undefined ? "owner" : v),
+    z.enum(["owner", "builder"])
+  ),
   expense_date: z.string().min(1, "Date is required"),
   amount: z.preprocess(
     (v) => (v === "" || v === null || v === undefined ? undefined : Number(v)),

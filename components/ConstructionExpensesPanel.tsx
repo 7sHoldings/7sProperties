@@ -1,5 +1,5 @@
 "use client";
-import { entryTypeOf, isBuilderPayment, normalizeCategory } from "@/lib/construction";
+import { entryTypeOf, isBuilderPayment, normalizeCategory, paidByOf } from "@/lib/construction";
 
 import { useMemo, useState } from "react";
 import { format } from "date-fns";
@@ -20,7 +20,22 @@ type Expense = {
   description: string;
   vendor: string | null;
   notes: string | null;
+  paid_by?: string | null;
 };
+
+/** Who settled the bill, said in two words next to the row. */
+function PaidByTag({ expense }: { expense: Expense }) {
+  const builder = paidByOf(expense) === "builder";
+  return (
+    <span
+      className={`text-[11px] px-1.5 py-0.5 rounded shrink-0 ${
+        builder ? "bg-amber-50 text-amber-800" : "bg-teal-50 text-teal-800"
+      }`}
+    >
+      {builder ? "Builder paid" : "You paid"}
+    </span>
+  );
+}
 
 type Props = {
   projectId: string;
@@ -322,6 +337,7 @@ export default function ConstructionExpensesPanel({
                 expense_date: editing.expense_date,
                 amount: Number(editing.amount),
                 category: editing.category,
+                paid_by: paidByOf(editing) as "owner" | "builder",
                 description: editing.description,
                 vendor: editing.vendor || "",
                 notes: editing.notes || "",
@@ -403,9 +419,12 @@ function ExpensesTable({
                   {format(parseDbDate(e.expense_date), "MMM d, yyyy")}
                 </td>
                 <td className="px-4 py-2.5">
-                  <span className="text-xs px-2 py-0.5 rounded-full bg-stone-100 text-stone-700">
-                    {categoryLabel(e.category)}
-                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-xs px-2 py-0.5 rounded-full bg-stone-100 text-stone-700">
+                      {categoryLabel(e.category)}
+                    </span>
+                    {!isBuilderPayment(e) && <PaidByTag expense={e} />}
+                  </div>
                 </td>
                 <td className="px-4 py-2.5">
                   <div className="flex items-center gap-1.5">
@@ -466,10 +485,13 @@ function ExpensesTable({
             <div className="flex justify-between items-start gap-2">
               <div className="min-w-0 flex-1">
                 <div className="font-medium truncate">{e.description}</div>
-                <div className="text-xs text-stone-500 mt-0.5">
-                  {format(parseDbDate(e.expense_date), "MMM d, yyyy")} ·{" "}
-                  {categoryLabel(e.category)}
-                  {e.vendor ? ` · ${e.vendor}` : ""}
+                <div className="text-xs text-stone-500 mt-0.5 flex items-center gap-1.5 flex-wrap">
+                  <span>
+                    {format(parseDbDate(e.expense_date), "MMM d, yyyy")} ·{" "}
+                    {categoryLabel(e.category)}
+                    {e.vendor ? ` · ${e.vendor}` : ""}
+                  </span>
+                  {!isBuilderPayment(e) && <PaidByTag expense={e} />}
                 </div>
               </div>
               <div className="text-right whitespace-nowrap">
@@ -564,10 +586,13 @@ function PhaseGroupedView({
                       <FileText className="w-3.5 h-3.5 text-stone-400 shrink-0" />
                     )}
                   </div>
-                  <div className="text-xs text-stone-500">
-                    {format(parseDbDate(e.expense_date), "MMM d, yyyy")} ·{" "}
-                    {categoryLabel(e.category)}
-                    {e.vendor ? ` · ${e.vendor}` : ""}
+                  <div className="text-xs text-stone-500 flex items-center gap-1.5 flex-wrap">
+                    <span>
+                      {format(parseDbDate(e.expense_date), "MMM d, yyyy")} ·{" "}
+                      {categoryLabel(e.category)}
+                      {e.vendor ? ` · ${e.vendor}` : ""}
+                    </span>
+                    <PaidByTag expense={e} />
                   </div>
                 </div>
                 <div className="text-right whitespace-nowrap flex items-center gap-2">
