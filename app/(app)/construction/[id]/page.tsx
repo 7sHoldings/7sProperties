@@ -95,7 +95,11 @@ export default async function ConstructionDetailPage({
     acc[k] = (acc[k] || 0) + Number(e.amount);
     return acc;
   }, {});
-  const categories = Object.entries(byCategory).sort((a, b) => b[1] - a[1]);
+  const allCategories = Object.entries(byCategory).sort((a, b) => b[1] - a[1]);
+  const TOP_CATEGORIES = 8;
+  const categories = allCategories.slice(0, TOP_CATEGORIES);
+  const restCategories = allCategories.slice(TOP_CATEGORIES);
+  const restTotal = restCategories.reduce((sum, [, amt]) => sum + amt, 0);
 
   return (
     <div className="p-4 sm:p-6 max-w-6xl mx-auto">
@@ -156,103 +160,65 @@ export default async function ConstructionDetailPage({
         </div>
       </div>
 
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-5">
-        <Stat label="Budget" value={budget > 0 ? `$${budget.toLocaleString()}` : "—"} />
-        <Stat label="Build cost" value={`$${spent.toLocaleString()}`} />
+      <div
+        className={`grid gap-3 mb-5 ${
+          builderRows.length > 0 ? "grid-cols-1 sm:grid-cols-3" : "grid-cols-2 sm:grid-cols-3"
+        }`}
+      >
         <Stat
-          label="Remaining"
-          value={budget > 0 ? `$${remaining.toLocaleString()}` : "—"}
-          tone={budget > 0 && remaining < 0 ? "rose" : undefined}
+          label="What the house cost"
+          value={`$${spent.toLocaleString()}`}
+          hint={`${costRows.length} ${costRows.length === 1 ? "entry" : "entries"}`}
         />
-        <Stat label="Cost entries" value={String(costRows.length)} />
-      </div>
-
-      {builderRows.length > 0 && (
-        <div className="bg-white border border-stone-200 rounded-xl p-4 mb-5">
-          <h2 className="font-medium mb-3">Builder account</h2>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div>
-              <div className="text-xs text-stone-500 mb-0.5">Paid to builder</div>
-              <div className="text-lg font-medium">
-                ${totals.paidToBuilder.toLocaleString()}
-              </div>
-              <div className="text-xs text-stone-500">
-                {builderRows.length} payment{builderRows.length === 1 ? "" : "s"}
-              </div>
-            </div>
-            <div>
-              <div className="text-xs text-stone-500 mb-0.5">Build cost</div>
-              <div className="text-lg font-medium">${totals.cost.toLocaleString()}</div>
-              <div className="text-xs text-stone-500">what the house cost</div>
-            </div>
-            <div>
-              <div className="text-xs text-stone-500 mb-0.5">
-                {totals.balance >= 0 ? "Builder still holds" : "Still owed to builder"}
-              </div>
-              <div
-                className={`text-lg font-medium ${
-                  totals.balance >= 0 ? "text-emerald-700" : "text-amber-700"
-                }`}
-              >
-                ${Math.abs(totals.balance).toLocaleString()}
-              </div>
-              <div className="text-xs text-stone-500">
-                {totals.balance >= 0
-                  ? "paid ahead of spend"
-                  : "spent beyond what you have paid"}
-              </div>
-            </div>
-          </div>
-
-          <ul className="text-sm divide-y divide-stone-100 mt-3 border-t border-stone-100">
-            {builderRows.map((e: any) => (
-              <li key={e.id} className="flex justify-between py-2">
-                <div>
-                  <div>{e.description}</div>
-                  <div className="text-xs text-stone-500">
-                    {format(parseDbDate(e.expense_date), "MMM d, yyyy")}
-                  </div>
-                </div>
-                <span>${Number(e.amount).toLocaleString()}</span>
-              </li>
-            ))}
-          </ul>
-          <p className="text-xs text-stone-500 mt-2">
-            These are edited in the list below, where they carry a{" "}
-            <span className="px-1.5 py-0.5 rounded bg-sky-50 text-sky-800">
-              Paid to builder
-            </span>{" "}
-            tag. They are kept out of the build cost and the category breakdown.
-          </p>
-        </div>
-      )}
-
-      {budget > 0 && (
-        <div className="bg-white border border-stone-200 rounded-xl p-4 mb-5">
-          <div className="flex justify-between text-sm mb-2">
-            <span className="text-stone-600">Budget used</span>
-            <span className="font-medium">
-              {pct}%{spent > budget ? " — over budget" : ""}
-            </span>
-          </div>
-          <div className="w-full h-2 bg-stone-100 rounded-full overflow-hidden">
-            <div
-              className={`h-full ${
-                pct >= 100 ? "bg-rose-500" : pct >= 80 ? "bg-amber-500" : "bg-teal-600"
-              }`}
-              style={{ width: `${pct}%` }}
+        {builderRows.length > 0 ? (
+          <>
+            <Stat
+              label="Paid to the builder"
+              value={`$${totals.paidToBuilder.toLocaleString()}`}
+              hint={`${builderRows.length} ${builderRows.length === 1 ? "payment" : "payments"}`}
             />
-          </div>
-        </div>
-      )}
+            <Stat
+              label={totals.balance >= 0 ? "Builder still holds" : "You still owe the builder"}
+              value={`$${Math.abs(totals.balance).toLocaleString()}`}
+              hint={
+                totals.balance >= 0
+                  ? "paid more than has been spent"
+                  : "spent more than you have paid"
+              }
+              tone={totals.balance >= 0 ? undefined : "rose"}
+            />
+          </>
+        ) : (
+          <>
+            <Stat label="Budget" value={budget > 0 ? `$${budget.toLocaleString()}` : "—"} />
+            <Stat
+              label="Remaining"
+              value={budget > 0 ? `$${remaining.toLocaleString()}` : "—"}
+              tone={budget > 0 && remaining < 0 ? "rose" : undefined}
+            />
+          </>
+        )}
+      </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-3 mb-3">
         <div id="add-expense" className="lg:col-span-2 scroll-mt-20 space-y-3">
           <ConstructionInvoiceImport projectId={project.id} projectName={project.name} />
           <ConstructionExpensesPanel
             projectId={project.id}
-            expenses={list}
+            expenses={costRows}
             receiptCounts={receiptCounts}
+            title="What the house cost"
+            addLabel="Log expense"
+            entryType="cost"
+          />
+          <ConstructionExpensesPanel
+            projectId={project.id}
+            expenses={builderRows}
+            receiptCounts={receiptCounts}
+            title="Paid to the builder"
+            addLabel="Log payment"
+            entryType="builder_payment"
+            showFilters={false}
           />
         </div>
 
@@ -279,6 +245,15 @@ export default async function ConstructionDetailPage({
                   </li>
                 );
               })}
+              {restCategories.length > 0 && (
+                <li className="pt-1 border-t border-stone-100 flex justify-between text-stone-500">
+                  <span>
+                    {restCategories.length} smaller categor
+                    {restCategories.length === 1 ? "y" : "ies"}
+                  </span>
+                  <span className="font-medium">${restTotal.toLocaleString()}</span>
+                </li>
+              )}
             </ul>
           )}
         </div>
@@ -341,10 +316,12 @@ function Stat({
   label,
   value,
   tone,
+  hint,
 }: {
   label: string;
   value: string;
   tone?: "rose";
+  hint?: string;
 }) {
   return (
     <div className="bg-white border border-stone-200 rounded-xl p-3 sm:p-4">
@@ -352,6 +329,7 @@ function Stat({
       <div className={`text-lg font-medium ${tone === "rose" ? "text-rose-600" : ""}`}>
         {value}
       </div>
+      {hint && <div className="text-xs text-stone-500 mt-0.5">{hint}</div>}
     </div>
   );
 }

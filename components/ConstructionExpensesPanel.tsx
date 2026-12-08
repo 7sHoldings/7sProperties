@@ -1,5 +1,5 @@
 "use client";
-import { isBuilderPayment } from "@/lib/construction";
+import { entryTypeOf, isBuilderPayment } from "@/lib/construction";
 
 import { useMemo, useState } from "react";
 import { format } from "date-fns";
@@ -28,6 +28,13 @@ type Props = {
   projectId: string;
   expenses: Expense[];
   receiptCounts: Record<string, number>;
+  /** Heading, so the same panel can list costs or payments to the builder. */
+  title?: string;
+  addLabel?: string;
+  /** What a row added from this panel counts as. */
+  entryType?: "cost" | "builder_payment";
+  /** Search, category chips and phase grouping only make sense for costs. */
+  showFilters?: boolean;
 };
 
 // Phases group categories so spend can be tracked across stages of a build.
@@ -49,6 +56,10 @@ export default function ConstructionExpensesPanel({
   projectId,
   expenses,
   receiptCounts,
+  title = "Build expenses",
+  addLabel = "Log expense",
+  entryType = "cost",
+  showFilters = true,
 }: Props) {
   const router = useRouter();
   const supabase = createClient();
@@ -119,9 +130,10 @@ export default function ConstructionExpensesPanel({
       <div className="bg-white border border-stone-200 rounded-xl">
         <div className="flex flex-wrap items-center justify-between gap-3 p-4 border-b border-stone-100">
           <div>
-            <h2 className="font-medium">Build expenses</h2>
+            <h2 className="font-medium">{title}</h2>
             <p className="text-xs text-stone-500 mt-0.5">
-              {expenses.length} entries · ${filteredTotal.toLocaleString()} shown
+              {expenses.length} {expenses.length === 1 ? "entry" : "entries"} · $
+              {filteredTotal.toLocaleString()}
             </p>
           </div>
           <button
@@ -130,11 +142,11 @@ export default function ConstructionExpensesPanel({
             className="inline-flex items-center gap-1 px-3 py-1.5 text-sm bg-teal-700 text-white rounded-md hover:bg-teal-800"
           >
             <Plus className="w-4 h-4" />
-            Log expense
+            {addLabel}
           </button>
         </div>
 
-        {expenses.length > 0 && (
+        {showFilters && expenses.length > 0 && (
           <div className="p-4 border-b border-stone-100 space-y-3">
             <div className="relative">
               <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-stone-400" />
@@ -242,6 +254,7 @@ export default function ConstructionExpensesPanel({
               }
             : undefined
         }
+        defaultEntryType={entryType}
         vendorSuggestions={vendorSuggestions}
       />
 

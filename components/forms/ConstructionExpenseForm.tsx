@@ -70,7 +70,9 @@ type EditInitial = {
   description: string;
   vendor: string;
   notes: string;
+  entry_type?: "cost" | "builder_payment";
 };
+
 
 type Props = {
   projectId: string;
@@ -78,13 +80,18 @@ type Props = {
   onClose: () => void;
   mode?: "create" | "edit";
   initial?: EditInitial;
+  /** What a newly added row counts as, set by the panel it opens from. */
+  defaultEntryType?: "cost" | "builder_payment";
   vendorSuggestions?: string[];
 };
 
-function emptyDefaults(projectId: string): ConstructionExpenseValues {
+function emptyDefaults(
+  projectId: string,
+  entryType: "cost" | "builder_payment" = "cost"
+): ConstructionExpenseValues {
   return {
     project_id: projectId,
-    entry_type: "cost",
+    entry_type: entryType,
     expense_date: format(new Date(), "yyyy-MM-dd"),
     amount: undefined,
     category: "materials",
@@ -100,6 +107,7 @@ export default function ConstructionExpenseForm({
   onClose,
   mode = "create",
   initial,
+  defaultEntryType = "cost",
   vendorSuggestions = [],
 }: Props) {
   const router = useRouter();
@@ -140,7 +148,7 @@ export default function ConstructionExpenseForm({
             vendor: initial.vendor,
             notes: initial.notes,
           }
-        : emptyDefaults(projectId),
+        : emptyDefaults(projectId, defaultEntryType),
   });
 
   useEffect(() => {
@@ -158,7 +166,7 @@ export default function ConstructionExpenseForm({
       });
       setCustomCategory(isCustom ? initial.category : "");
     } else {
-      reset(emptyDefaults(projectId));
+      reset(emptyDefaults(projectId, defaultEntryType));
       setPendingFiles([]);
       setCustomCategory("");
     }
@@ -262,7 +270,7 @@ export default function ConstructionExpenseForm({
     if (addAnother) {
       const today = format(new Date(), "yyyy-MM-dd");
       reset({
-        ...emptyDefaults(projectId),
+        ...emptyDefaults(projectId, defaultEntryType),
         expense_date: today,
         category: values.category,
         vendor: values.vendor || "",
