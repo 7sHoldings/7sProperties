@@ -8,7 +8,7 @@ import ConstructionInvoiceImport from "@/components/ConstructionInvoiceImport";
 import ConvertToPropertyButton from "@/components/ConvertToPropertyButton";
 import PropertyPhotoGallery from "@/components/PropertyPhotoGallery";
 import { parseDbDate } from "@/lib/dates";
-import { isBuilderPayment, splitTotals } from "@/lib/construction";
+import { isBuilderPayment, normalizeCategory, splitTotals } from "@/lib/construction";
 
 const STATUS_LABEL: Record<string, string> = {
   planning: "Planning",
@@ -91,7 +91,9 @@ export default async function ConstructionDetailPage({
   // Spend by category — build costs only; a payment to the builder is not a
   // trade and would distort the breakdown.
   const byCategory = costRows.reduce<Record<string, number>>((acc, e: any) => {
-    const k = e.category || "other";
+    // Group on the normalised label, so one trade is one line however its
+    // name was spelled when the row was created.
+    const k = normalizeCategory(e.category);
     acc[k] = (acc[k] || 0) + Number(e.amount);
     return acc;
   }, {});
@@ -233,7 +235,7 @@ export default async function ConstructionDetailPage({
                 return (
                   <li key={cat}>
                     <div className="flex justify-between mb-1">
-                      <span className="capitalize">{cat.replace(/_/g, " ")}</span>
+                      <span>{cat}</span>
                       <span className="font-medium">${amt.toLocaleString()}</span>
                     </div>
                     <div className="w-full h-1 bg-stone-100 rounded-full overflow-hidden">

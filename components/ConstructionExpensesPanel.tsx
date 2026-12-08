@@ -1,5 +1,5 @@
 "use client";
-import { entryTypeOf, isBuilderPayment } from "@/lib/construction";
+import { entryTypeOf, isBuilderPayment, normalizeCategory } from "@/lib/construction";
 
 import { useMemo, useState } from "react";
 import { format } from "date-fns";
@@ -8,9 +8,7 @@ import { toast } from "sonner";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { parseDbDate } from "@/lib/dates";
-import ConstructionExpenseForm, {
-  CONSTRUCTION_CATEGORIES,
-} from "@/components/forms/ConstructionExpenseForm";
+import ConstructionExpenseForm from "@/components/forms/ConstructionExpenseForm";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import { Trash2 } from "lucide-react";
 
@@ -38,19 +36,77 @@ type Props = {
 };
 
 // Phases group categories so spend can be tracked across stages of a build.
+// Keys are normalised labels (see normalizeCategory), so a row spelled
+// "materials" by hand and one imported as "Building Materials" land together.
 const PHASES: { key: string; label: string; categories: string[] }[] = [
-  { key: "pre", label: "Pre-construction", categories: ["land", "permits", "design", "inspection"] },
-  { key: "structure", label: "Structure", categories: ["foundation", "framing", "roofing", "windows_doors", "insulation"] },
-  { key: "mechanical", label: "Mechanical", categories: ["electrical", "plumbing", "hvac"] },
-  { key: "finish", label: "Finish", categories: ["drywall", "flooring", "cabinets", "appliances", "paint", "landscaping"] },
-  { key: "general", label: "General", categories: ["materials", "labor", "other"] },
+  {
+    key: "pre",
+    label: "Pre-construction",
+    categories: ["Land", "Permits", "Design", "Planner", "Inspection", "Architect"],
+  },
+  {
+    key: "structure",
+    label: "Structure",
+    categories: [
+      "Foundation",
+      "Framing",
+      "Framing Labor",
+      "Roof",
+      "Roofing",
+      "Brickwork",
+      "Windows",
+      "Windows And Doors",
+      "Insulation",
+      "Sheetrock",
+      "Dirtwork",
+      "Flatwork",
+    ],
+  },
+  {
+    key: "mechanical",
+    label: "Mechanical",
+    categories: ["Electrical", "Plumbing", "Plumbing Fixtures", "HVAC"],
+  },
+  {
+    key: "finish",
+    label: "Finish",
+    categories: [
+      "Doors And Trim",
+      "Trim Labor",
+      "Cabinets",
+      "Counter Tops",
+      "Tile",
+      "Flooring",
+      "Vinyl Flooring",
+      "Paint",
+      "Appliances",
+      "Light Fixtures",
+      "Shower Glass",
+      "Garage Doors",
+      "Gutters",
+      "Fence",
+      "Landscaping",
+    ],
+  },
+  {
+    key: "general",
+    label: "General",
+    categories: [
+      "Building Materials",
+      "Labor",
+      "GC Fee",
+      "Misc.",
+      "Trash",
+      "Insurance (Business)",
+      "Bank Interest",
+      "Lawn Cleaning And Debris",
+      "Scammed",
+      "City Of Whiteright",
+    ],
+  },
 ];
 
-function categoryLabel(cat: string) {
-  return cat.replace(/_/g, " ").replace(/\b\w/g, (l) => l.toUpperCase());
-}
-
-const QUICK_FILTER_CATS = ["materials", "labor", "permits", "framing", "electrical", "plumbing"];
+const categoryLabel = normalizeCategory;
 
 export default function ConstructionExpensesPanel({
   projectId,
@@ -69,6 +125,20 @@ export default function ConstructionExpensesPanel({
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [editing, setEditing] = useState<Expense | null>(null);
   const [deleteId, setDeleteId] = useState<string | null>(null);
+
+  // Categories actually present, biggest spend first: filtering to a trade
+  // with no rows is a dead end, and the chips should match what is on screen.
+  const presentCats = useMemo(() => {
+    const totals = new Map<string, number>();
+    expenses.forEach((e) => {
+      const k = categoryLabel(e.category);
+      totals.set(k, (totals.get(k) || 0) + Number(e.amount));
+    });
+    return Array.from(totals.entries())
+      .sort((a, b) => b[1] - a[1])
+      .map(([k]) => k);
+  }, [expenses]);
+  const quickCats = presentCats.slice(0, 6);
 
   const vendorSuggestions = useMemo(() => {
     const set = new Set<string>();
@@ -90,7 +160,7 @@ export default function ConstructionExpensesPanel({
       );
     }
     if (category !== "all") {
-      list = list.filter((e) => e.category === category);
+      list = list.filter((e) => categoryLabel(e.category) === category);
     }
     list.sort(
       (a, b) => parseDbDate(b.expense_date).getTime() - parseDbDate(a.expense_date).getTime()
@@ -163,26 +233,30 @@ export default function ConstructionExpensesPanel({
                 active={category === "all"}
                 onClick={() => setCategory("all")}
               />
-              {QUICK_FILTER_CATS.map((c) => (
+              {quickCats.map((c) => (
                 <FilterChip
                   key={c}
-                  label={categoryLabel(c)}
+                  label={c}
                   active={category === c}
                   onClick={() => setCategory(c)}
                 />
               ))}
-              <select
-                value={QUICK_FILTER_CATS.includes(category) || category === "all" ? "" : category}
-                onChange={(e) => e.target.value && setCategory(e.target.value)}
-                className="text-xs border border-stone-200 rounded-full px-2.5 py-1 bg-white text-stone-700 focus:outline-none focus:ring-2 focus:ring-teal-600"
-              >
-                <option value="">More categories...</option>
-                {CONSTRUCTION_CATEGORIES.filter((c) => !QUICK_FILTER_CATS.includes(c)).map((c) => (
-                  <option key={c} value={c}>
-                    {categoryLabel(c)}
-                  </option>
-                ))}
-              </select>
+              {presentCats.length > quickCats.length && (
+                <select
+                  value={quickCats.includes(category) || category === "all" ? "" : category}
+                  onChange={(e) => e.target.value && setCategory(e.target.value)}
+                  className="text-xs border border-stone-200 rounded-full px-2.5 py-1 bg-white text-stone-700 focus:outline-none focus:ring-2 focus:ring-teal-600"
+                >
+                  <option value="">More categories...</option>
+                  {presentCats
+                    .filter((c) => !quickCats.includes(c))
+                    .map((c) => (
+                      <option key={c} value={c}>
+                        {c}
+                      </option>
+                    ))}
+                </select>
+              )}
               <label className="ml-auto inline-flex items-center gap-1.5 text-xs text-stone-600 select-none">
                 <input
                   type="checkbox"
@@ -440,11 +514,34 @@ function PhaseGroupedView({
   onEdit: (e: Expense) => void;
   onDelete: (id: string) => void;
 }) {
-  const grouped = PHASES.map((phase) => {
-    const items = expenses.filter((e) => phase.categories.includes(e.category));
-    const subtotal = items.reduce((s, e) => s + Number(e.amount), 0);
-    return { phase, items, subtotal };
-  }).filter((g) => g.items.length > 0);
+  // Every row must land in exactly one bucket. A category nobody mapped goes
+  // to "Other" rather than vanishing from the list.
+  const grouped = useMemo(() => {
+    const buckets = new Map<string, Expense[]>();
+    const other: Expense[] = [];
+    expenses.forEach((e) => {
+      const cat = categoryLabel(e.category);
+      const phase = PHASES.find((p) => p.categories.includes(cat));
+      if (!phase) {
+        other.push(e);
+        return;
+      }
+      const list = buckets.get(phase.key) || [];
+      list.push(e);
+      buckets.set(phase.key, list);
+    });
+    const out = PHASES.map((phase) => ({
+      phase,
+      items: buckets.get(phase.key) || [],
+    }));
+    out.push({ phase: { key: "other", label: "Other", categories: [] }, items: other });
+    return out
+      .filter((g) => g.items.length > 0)
+      .map((g) => ({
+        ...g,
+        subtotal: g.items.reduce((s, e) => s + Number(e.amount), 0),
+      }));
+  }, [expenses]);
 
   return (
     <div className="divide-y divide-stone-100">
