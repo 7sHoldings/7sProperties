@@ -189,11 +189,30 @@ npm run migrate         # apply
 A brand-new Supabase project still needs the private `documents` storage bucket
 created by hand (Storage → New bucket) — that isn't a SQL migration.
 
-## Importing build costs from a supplier PDF
+## Importing build costs (CSV, Excel or PDF)
 
-On a construction project (Construction → a build → **Import supplier PDF**) you
-can upload a supplier invoice or materials list and have its priced lines read
-into that project's expenses.
+On a construction project (Construction → a build → **Import build costs**) you
+can upload an accounting export or a supplier invoice and have its costs read
+into the project's expenses.
+
+**CSV or Excel is the accurate path.** An export (QuickBooks and similar)
+already carries its own Date, Category and Tag columns, so nothing is guessed:
+
+- Columns are found by header name, below any report preamble rows.
+- Your **Category** is used verbatim — no keyword guessing.
+- The **Tag** routes each cost to the right build. A tag naming two houses
+  ("503 and 505 W Spruce") offers an even split, with the rounding remainder
+  given to the first build so the parts add back to the cent.
+- **Money coming in is never a build cost.** Construction-loan draws and
+  supplier refunds are detected and excluded. The sign convention is worked out
+  from the file itself, anchored on the draws, and printed BALANCE / TOTAL rows
+  are never read as transactions.
+- The file's own stated outflow total is compared against what is being
+  imported, so a mismatch is visible before anything is saved.
+
+**PDFs** are read too, but only when they contain real text; the structure has
+to be inferred, so categories are guessed from keywords. A scanned invoice is
+rejected with a message telling you to export CSV instead.
 
 - The PDF is read server-side (`/api/construction/parse-invoice`) with pdf.js;
   text-based PDFs only, up to 10 MB. A scanned photo of an invoice is rejected

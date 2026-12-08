@@ -1,0 +1,333 @@
+// Accounting export → build costs.
+//
+// For a CSV or Excel export (QuickBooks and friends) nothing has to be
+// guessed: the file already carries the date, the category and the tag saying
+// which house a cost belongs to. This module reads those columns as they are.
+// Guessing is only for PDFs, where the structure is lost — see invoiceParser.
+//
+// Two things here protect the figures:
+//   • money coming IN (construction-loan draws, supplier refunds) is never
+//     counted as a build cost;
+//   • printed total and balance rows are never read as transactions, which
+//     would double the whole report.
+
+export type LedgerRow = {
+  index: number;
+  date: string | null; // yyyy-MM-dd
+  description: string; // payee / vendor
+  memo: string;
+  category: string;
+  tag: string;
+  /** Positive = money spent on the build. */
+  amount: number;
+  /** Money in (a draw or a refund), so not a cost. */
+  isInflow: boolean;
+  /** Sign and wording disagree — worth a human glance on the review screen. */
+  needsReview: boolean;
+  /** A printed subtotal/balance line rather than a transaction. */
+  isTotalRow: boolean;
+  raw: string[];
+};
+
+export type LedgerImport = {
+  headers: string[];
+  columns: Partial<Record<ColumnRole, number>>;
+  rows: LedgerRow[];
+  /** Totals printed in the file, for reconciliation. */
+  statedOutflows: number | null;
+  statedInflows: number | null;
+  /** True when costs were written as negative numbers in the file. */
+  costsAreNegative: boolean;
+};
+
+export type ColumnRole = "date" | "num" | "description" | "memo" | "category" | "tag" | "amount";
+
+// ---------------------------------------------------------------------------
+// Delimited text
+// ---------------------------------------------------------------------------
+
+/** CSV/TSV parser that honours quoted fields and embedded newlines. */
+export function parseDelimited(text: string, delimiter?: string): string[][] {
+  const body = text.replace(/^﻿/, ""); // strip BOM
+  const delim = delimiter || sniffDelimiter(body);
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let field = "";
+  let quoted = false;
+
+  for (let i = 0; i < body.length; i++) {
+    const ch = body[i];
+    if (quoted) {
+      if (ch === '"') {
+        if (body[i + 1] === '"') {
+          field += '"';
+          i++;
+        } else {
+          quoted = false;
+        }
+      } else {
+        field += ch;
+      }
+      continue;
+    }
+    if (ch === '"') {
+      quoted = true;
+    } else if (ch === delim) {
+      row.push(field);
+      field = "";
+    } else if (ch === "\n") {
+      row.push(field);
+      rows.push(row);
+      row = [];
+      field = "";
+    } else if (ch !== "\r") {
+      field += ch;
+    }
+  }
+  if (field.length > 0 || row.length > 0) {
+    row.push(field);
+    rows.push(row);
+  }
+  return rows.map((r) => r.map((c) => c.trim()));
+}
+
+export function sniffDelimiter(text: string): string {
+  const sample = text.split(/\r?\n/).slice(0, 20).join("\n");
+  const counts: Array<[string, number]> = [
+    [",", (sample.match(/,/g) || []).length],
+    ["\t", (sample.match(/\t/g) || []).length],
+    [";", (sample.match(/;/g) || []).length],
+  ];
+  counts.sort((a, b) => b[1] - a[1]);
+  return counts[0][1] > 0 ? counts[0][0] : ",";
+}
+
+// ---------------------------------------------------------------------------
+// Columns
+// ---------------------------------------------------------------------------
+
+const ROLE_PATTERNS: Array<[ColumnRole, RegExp]> = [
+  ["date", /^(date|txn date|transaction date|posting date)$/i],
+  ["num", /^(num|no\.?|number|ref|reference|check ?#?)$/i],
+  ["description", /^(description|payee|vendor|name|supplier|paid to)$/i],
+  ["memo", /^(memo|note|notes|memo\/description|details)$/i],
+  ["category", /^(category|account|expense account|type|class)$/i],
+  ["tag", /^(tag|tags|job|property|customer|project|location)$/i],
+  ["amount", /^(amount|total|value|debit|credit)$/i],
+];
+
+/** Find the header row and what each column means. */
+export function detectColumns(rows: string[][]): {
+  headerIndex: number;
+  columns: Partial<Record<ColumnRole, number>>;
+  headers: string[];
+} {
+  for (let i = 0; i < Math.min(rows.length, 30); i++) {
+    const row = rows[i];
+    const columns: Partial<Record<ColumnRole, number>> = {};
+    row.forEach((cell, idx) => {
+      const name = cell.trim();
+      if (!name) return;
+      for (const [role, re] of ROLE_PATTERNS) {
+        if (columns[role] === undefined && re.test(name)) {
+          columns[role] = idx;
+          return;
+        }
+      }
+    });
+    // A real header row names an amount and at least one other known column.
+    if (columns.amount !== undefined && Object.keys(columns).length >= 2) {
+      return { headerIndex: i, columns, headers: row };
+    }
+  }
+  return { headerIndex: -1, columns: {}, headers: [] };
+}
+
+// ---------------------------------------------------------------------------
+// Values
+// ---------------------------------------------------------------------------
+
+export function parseAmountCell(value: string): number | null {
+  if (value === null || value === undefined) return null;
+  const text = String(value).trim();
+  if (!text) return null;
+  const negative = /^\(.*\)$/.test(text) || text.includes("-");
+  const cleaned = text.replace(/[^0-9.]/g, "");
+  if (!cleaned || !/^\d*\.?\d+$/.test(cleaned)) return null;
+  const n = Number(cleaned);
+  if (!Number.isFinite(n)) return null;
+  return negative ? -n : n;
+}
+
+export function parseDateCell(value: string): string | null {
+  const text = String(value || "").trim();
+  if (!text) return null;
+  const iso = text.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+  if (iso) return `${iso[1]}-${p2(iso[2])}-${p2(iso[3])}`;
+  const slash = text.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{2,4})/);
+  if (slash) {
+    const year = slash[3].length === 2 ? `20${slash[3]}` : slash[3];
+    const m = Number(slash[1]);
+    const d = Number(slash[2]);
+    if (m >= 1 && m <= 12 && d >= 1 && d <= 31) return `${year}-${p2(m)}-${p2(d)}`;
+  }
+  return null;
+}
+
+function p2(v: string | number): string {
+  return String(v).padStart(2, "0");
+}
+
+/** Printed summary lines, which are not transactions. */
+const TOTAL_ROW = /^(balance|total|net total|total inflows?|total outflows?|subtotal|beginning balance|ending balance)\b/i;
+
+/**
+ * Money coming in: borrowing and refunds, never a build cost.
+ *
+ * Both ends of each word are anchored on purpose — without the closing \b,
+ * "draw" also matches "drawer pulls", and a cabinet cost would vanish from the
+ * build. These words are only consulted when the file gives no sign to go on.
+ */
+const INFLOW_WORDS =
+  /\b(draws?|loans?|advances?|funding|transfer in|refunds?|returns?|credit memos?|reimburse(ment)?s?)\b/i;
+
+/**
+ * Money in that cannot be anything else. A refund could plausibly be booked
+ * either way, but a construction-loan draw is always money arriving, so only
+ * these words are trusted to reveal the file's sign convention.
+ */
+const DRAW_WORDS = /\b(draws?|loans?|advances?|funding)\b/i;
+
+export function looksLikeTotalRow(cells: string[]): boolean {
+  const joined = cells.join(" ").trim();
+  return cells.some((c) => TOTAL_ROW.test(c.trim())) || TOTAL_ROW.test(joined);
+}
+
+// ---------------------------------------------------------------------------
+// Assembly
+// ---------------------------------------------------------------------------
+
+export function buildLedger(rows: string[][]): LedgerImport {
+  const { headerIndex, columns, headers } = detectColumns(rows);
+  if (headerIndex === -1 || columns.amount === undefined) {
+    return {
+      headers: [],
+      columns: {},
+      rows: [],
+      statedOutflows: null,
+      statedInflows: null,
+      costsAreNegative: false,
+    };
+  }
+
+  const get = (cells: string[], role: ColumnRole): string => {
+    const idx = columns[role];
+    return idx === undefined ? "" : (cells[idx] ?? "").trim();
+  };
+
+  const body = rows.slice(headerIndex + 1);
+  const raw: Array<{ cells: string[]; amount: number; isTotalRow: boolean }> = [];
+  let statedOutflows: number | null = null;
+  let statedInflows: number | null = null;
+
+  for (const cells of body) {
+    if (cells.every((c) => !c)) continue;
+    const amount = parseAmountCell(get(cells, "amount"));
+    const isTotalRow = looksLikeTotalRow(cells);
+
+    if (isTotalRow && amount !== null) {
+      const label = cells.join(" ");
+      if (/total\s+outflows?/i.test(label)) statedOutflows = Math.abs(amount);
+      if (/total\s+inflows?/i.test(label)) statedInflows = Math.abs(amount);
+    }
+    if (amount === null) continue;
+    raw.push({ cells, amount, isTotalRow });
+  }
+
+  // Which sign means "spent"? Exports differ, so work it out from the file.
+  //
+  // A construction-loan draw is unambiguous money in, so whichever sign the
+  // draws carry, costs carry the other. That beats counting rows, which gets
+  // the convention backwards on a short file where a single large draw sits
+  // beside a single cost.
+  const txns = raw.filter((r) => !r.isTotalRow);
+  const negatives = txns.filter((r) => r.amount < 0).length;
+  const drawRows = txns.filter((r) => DRAW_WORDS.test(r.cells.join(" ")));
+
+  let costsAreNegative: boolean;
+  if (drawRows.length > 0 && drawRows.every((r) => r.amount > 0)) {
+    costsAreNegative = true;
+  } else if (drawRows.length > 0 && drawRows.every((r) => r.amount < 0)) {
+    costsAreNegative = false;
+  } else {
+    costsAreNegative = negatives > txns.length / 2;
+  }
+
+  // When a file uses both signs, the sign is authoritative and wording is only
+  // a second opinion. Guessing from words as well would throw away real costs
+  // whose memo happens to read like a refund.
+  const positives = txns.filter((r) => r.amount > 0).length;
+  const hasMixedSigns = negatives > 0 && positives > 0;
+
+  const ledgerRows: LedgerRow[] = txns.map((r, index) => {
+    const spent = costsAreNegative ? -r.amount : r.amount;
+    const description = get(r.cells, "description");
+    const memo = get(r.cells, "memo");
+    const byWording = INFLOW_WORDS.test(`${description} ${memo}`);
+    const bySign = spent < 0;
+    const isInflow = hasMixedSigns ? bySign : byWording;
+    return {
+      index,
+      date: parseDateCell(get(r.cells, "date")),
+      description,
+      memo,
+      category: get(r.cells, "category"),
+      tag: get(r.cells, "tag"),
+      amount: Math.abs(spent),
+      isInflow,
+      needsReview: hasMixedSigns && byWording !== bySign,
+      isTotalRow: false,
+      raw: r.cells,
+    };
+  });
+
+  return {
+    headers,
+    columns,
+    rows: ledgerRows,
+    statedOutflows,
+    statedInflows,
+    costsAreNegative,
+  };
+}
+
+export function parseCsvLedger(text: string): LedgerImport {
+  return buildLedger(parseDelimited(text));
+}
+
+// ---------------------------------------------------------------------------
+// Routing a cost to a house
+// ---------------------------------------------------------------------------
+
+export type ProjectRef = { id: string; name: string; propertyName?: string | null };
+
+/**
+ * Which build(s) a tag refers to. A tag naming two houses ("503 and 505 W
+ * Spruce") returns both, so the cost can be split rather than guessed at.
+ */
+export function matchProjects(tag: string, projects: ProjectRef[]): ProjectRef[] {
+  const text = (tag || "").toLowerCase();
+  if (!text) return [];
+
+  const hits = projects.filter((p) => {
+    const name = p.name.toLowerCase();
+    if (name && text.includes(name)) return true;
+    const property = (p.propertyName || "").toLowerCase();
+    if (property && text.includes(property)) return true;
+    // Street numbers are the usual shorthand: "503 and 505 W Spruce".
+    const number = (p.propertyName || "").match(/^\d{2,5}/)?.[0];
+    if (number && new RegExp(`\\b${number}\\b`).test(text)) return true;
+    return false;
+  });
+  return hits;
+}
