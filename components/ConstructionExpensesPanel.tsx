@@ -1,5 +1,11 @@
 "use client";
-import { entryTypeOf, isBuilderPayment, normalizeCategory, paidByOf } from "@/lib/construction";
+import {
+  entryTypeOf,
+  importedLinesOf,
+  isBuilderPayment,
+  normalizeCategory,
+  paidByOf,
+} from "@/lib/construction";
 
 import { useMemo, useState } from "react";
 import { format } from "date-fns";
@@ -22,6 +28,62 @@ type Expense = {
   notes: string | null;
   paid_by?: string | null;
 };
+
+/**
+ * A row the importer rolled up holds its individual charges in the notes. Show
+ * them on demand: "19 transactions" is a count, not an answer, and the only
+ * way to see what those nineteen were was to open the edit drawer and read
+ * the notes field.
+ */
+function ExpenseLines({ expense }: { expense: Expense }) {
+  const lines = useMemo(() => importedLinesOf(expense), [expense]);
+  const [open, setOpen] = useState(false);
+  if (lines.length === 0) return null;
+  return (
+    <div className="mt-1.5">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        className="inline-flex items-center gap-1 text-xs text-teal-700 hover:text-teal-900"
+      >
+        <ChevronRight
+          className={`w-3.5 h-3.5 shrink-0 transition-transform ${open ? "rotate-90" : ""}`}
+        />
+        {open ? "Hide" : "Show"} {lines.length} transaction
+        {lines.length === 1 ? "" : "s"}
+      </button>
+      {open && (
+        <ul className="mt-1.5 border border-stone-200 rounded-lg divide-y divide-stone-100 overflow-hidden">
+          {lines.map((l, i) => (
+            <li
+              key={`${i}-${l.description}`}
+              className="px-2.5 py-1.5 bg-stone-50 flex justify-between gap-3 text-xs"
+            >
+              <span className="text-stone-600 break-words min-w-0">
+                {l.date && (
+                  <span className="text-stone-400 mr-1.5 whitespace-nowrap">
+                    {format(parseDbDate(l.date), "MMM d")}
+                  </span>
+                )}
+                {l.description}
+              </span>
+              {l.amount !== null && (
+                <span className="font-medium tabular-nums whitespace-nowrap text-stone-700">
+                  $
+                  {l.amount.toLocaleString("en-US", {
+                    minimumFractionDigits: 2,
+                    maximumFractionDigits: 2,
+                  })}
+                </span>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
 
 /** Who settled the bill, said in two words next to the row. */
 function PaidByTag({ expense }: { expense: Expense }) {
@@ -57,7 +119,14 @@ const PHASES: { key: string; label: string; categories: string[] }[] = [
   {
     key: "pre",
     label: "Pre-construction",
-    categories: ["Land", "Permits", "Design", "Planner", "Inspection", "Architect"],
+    categories: [
+      "Land",
+      "Permits",
+      "Design",
+      "Planner",
+      "Inspection",
+      "Architect",
+    ],
   },
   {
     key: "structure",
@@ -171,14 +240,16 @@ export default function ConstructionExpensesPanel({
         (e) =>
           e.description.toLowerCase().includes(q) ||
           (e.vendor || "").toLowerCase().includes(q) ||
-          e.category.toLowerCase().includes(q)
+          e.category.toLowerCase().includes(q),
       );
     }
     if (category !== "all") {
       list = list.filter((e) => categoryLabel(e.category) === category);
     }
     list.sort(
-      (a, b) => parseDbDate(b.expense_date).getTime() - parseDbDate(a.expense_date).getTime()
+      (a, b) =>
+        parseDbDate(b.expense_date).getTime() -
+        parseDbDate(a.expense_date).getTime(),
     );
     return list;
   }, [expenses, search, category]);
@@ -217,8 +288,8 @@ export default function ConstructionExpensesPanel({
           <div>
             <h2 className="font-medium">{title}</h2>
             <p className="text-xs text-stone-500 mt-0.5">
-              {expenses.length} {expenses.length === 1 ? "entry" : "entries"} · $
-              {filteredTotal.toLocaleString()}
+              {expenses.length} {expenses.length === 1 ? "entry" : "entries"} ·
+              ${filteredTotal.toLocaleString()}
             </p>
           </div>
           <button
@@ -258,8 +329,14 @@ export default function ConstructionExpensesPanel({
               ))}
               {presentCats.length > quickCats.length && (
                 <select
-                  value={quickCats.includes(category) || category === "all" ? "" : category}
-                  onChange={(e) => e.target.value && setCategory(e.target.value)}
+                  value={
+                    quickCats.includes(category) || category === "all"
+                      ? ""
+                      : category
+                  }
+                  onChange={(e) =>
+                    e.target.value && setCategory(e.target.value)
+                  }
                   className="text-xs border border-stone-200 rounded-full px-2.5 py-1 bg-white text-stone-700 focus:outline-none focus:ring-2 focus:ring-teal-600"
                 >
                   <option value="">More categories...</option>
@@ -288,8 +365,8 @@ export default function ConstructionExpensesPanel({
         {expenses.length === 0 ? (
           <div className="p-8 text-center">
             <p className="text-sm text-stone-600 mb-3">
-              No expenses logged yet. Track lumber, labor, permits, subcontractors — anything that
-              costs money on this build.
+              No expenses logged yet. Track lumber, labor, permits,
+              subcontractors — anything that costs money on this build.
             </p>
             <button
               type="button"
@@ -414,7 +491,10 @@ function ExpensesTable({
           </thead>
           <tbody>
             {expenses.map((e) => (
-              <tr key={e.id} className="border-t border-stone-100 hover:bg-stone-50">
+              <tr
+                key={e.id}
+                className="border-t border-stone-100 hover:bg-stone-50"
+              >
                 <td className="px-4 py-2.5 text-stone-600 whitespace-nowrap">
                   {format(parseDbDate(e.expense_date), "MMM d, yyyy")}
                 </td>
@@ -426,9 +506,9 @@ function ExpensesTable({
                     {!isBuilderPayment(e) && <PaidByTag expense={e} />}
                   </div>
                 </td>
-                <td className="px-4 py-2.5">
-                  <div className="flex items-center gap-1.5">
-                    <span>{e.description}</span>
+                <td className="px-4 py-2.5 min-w-[16rem]">
+                  <div className="flex items-start gap-1.5 flex-wrap">
+                    <span className="break-words">{e.description}</span>
                     {isBuilderPayment(e) && (
                       <span className="text-xs px-1.5 py-0.5 rounded bg-sky-50 text-sky-800 whitespace-nowrap">
                         Paid to builder
@@ -441,8 +521,11 @@ function ExpensesTable({
                       />
                     )}
                   </div>
+                  <ExpenseLines expense={e} />
                 </td>
-                <td className="px-4 py-2.5 text-stone-600">{e.vendor || "—"}</td>
+                <td className="px-4 py-2.5 text-stone-600">
+                  {e.vendor || "—"}
+                </td>
                 <td className="px-4 py-2.5 text-right font-medium">
                   ${Number(e.amount).toLocaleString()}
                 </td>
@@ -472,10 +555,13 @@ function ExpensesTable({
               <td className="px-4 py-2 text-stone-600" colSpan={4}>
                 Total
                 <span className="ml-2 text-xs font-normal text-stone-500">
-                  {expenses.length} {expenses.length === 1 ? "entry" : "entries"}
+                  {expenses.length}{" "}
+                  {expenses.length === 1 ? "entry" : "entries"}
                 </span>
               </td>
-              <td className="px-4 py-2 text-right">${total.toLocaleString()}</td>
+              <td className="px-4 py-2 text-right">
+                ${total.toLocaleString()}
+              </td>
               <td />
             </tr>
           </tbody>
@@ -487,7 +573,7 @@ function ExpensesTable({
           <div key={e.id} className="border border-stone-200 rounded-lg p-3">
             <div className="flex justify-between items-start gap-2">
               <div className="min-w-0 flex-1">
-                <div className="font-medium truncate">{e.description}</div>
+                <div className="font-medium break-words">{e.description}</div>
                 <div className="text-xs text-stone-500 mt-0.5 flex items-center gap-1.5 flex-wrap">
                   <span>
                     {format(parseDbDate(e.expense_date), "MMM d, yyyy")} ·{" "}
@@ -498,7 +584,9 @@ function ExpensesTable({
                 </div>
               </div>
               <div className="text-right whitespace-nowrap">
-                <div className="font-medium">${Number(e.amount).toLocaleString()}</div>
+                <div className="font-medium">
+                  ${Number(e.amount).toLocaleString()}
+                </div>
                 <div className="flex gap-3 mt-2 justify-end">
                   <button
                     type="button"
@@ -517,6 +605,7 @@ function ExpensesTable({
                 </div>
               </div>
             </div>
+            <ExpenseLines expense={e} />
           </div>
         ))}
         <div className="bg-stone-50 rounded-lg px-3 py-2 text-sm flex justify-between font-medium">
@@ -564,7 +653,10 @@ function PhaseGroupedView({
       phase,
       items: buckets.get(phase.key) || [],
     }));
-    out.push({ phase: { key: "other", label: "Other", categories: [] }, items: other });
+    out.push({
+      phase: { key: "other", label: "Other", categories: [] },
+      items: other,
+    });
     return out
       .filter((g) => g.items.length > 0)
       .map((g) => ({
@@ -579,7 +671,8 @@ function PhaseGroupedView({
   // Closed to begin with: the point of grouping is to read five subtotals at a
   // glance, which forty rows of detail defeat. Opening one is a tap.
   const [openKeys, setOpenKeys] = useState<Set<string>>(new Set());
-  const allOpen = grouped.length > 0 && grouped.every((g) => openKeys.has(g.phase.key));
+  const allOpen =
+    grouped.length > 0 && grouped.every((g) => openKeys.has(g.phase.key));
 
   function toggle(key: string) {
     setOpenKeys((prev) => {
@@ -595,7 +688,11 @@ function PhaseGroupedView({
       <div className="px-3 sm:px-4 py-2 flex justify-end">
         <button
           type="button"
-          onClick={() => setOpenKeys(allOpen ? new Set() : new Set(grouped.map((g) => g.phase.key)))}
+          onClick={() =>
+            setOpenKeys(
+              allOpen ? new Set() : new Set(grouped.map((g) => g.phase.key)),
+            )
+          }
           className="text-xs text-teal-700 hover:text-teal-900"
         >
           {allOpen ? "Collapse all" : "Expand all"}
@@ -605,74 +702,85 @@ function PhaseGroupedView({
       {grouped.map(({ phase, items, subtotal }) => {
         const isOpen = openKeys.has(phase.key);
         return (
-        <div key={phase.key} className="p-3 sm:p-4">
-          <button
-            type="button"
-            onClick={() => toggle(phase.key)}
-            aria-expanded={isOpen}
-            className={`w-full flex items-center justify-between gap-2 text-left group ${
-              isOpen ? "mb-2" : ""
-            }`}
-          >
-            <h3 className="text-sm font-medium text-stone-800 flex items-center gap-1.5 min-w-0">
-              <ChevronRight
-                className={`w-4 h-4 text-stone-400 shrink-0 transition-transform ${
-                  isOpen ? "rotate-90" : ""
-                }`}
-              />
-              <span className="truncate group-hover:text-teal-800">{phase.label}</span>
-            </h3>
-            <div className="text-xs text-stone-500 whitespace-nowrap">
-              {items.length} {items.length === 1 ? "entry" : "entries"} ·{" "}
-              <span className="font-medium text-stone-700">${subtotal.toLocaleString()}</span>
-            </div>
-          </button>
-          <ul
-            className={`text-sm divide-y divide-stone-100 border border-stone-100 rounded-lg overflow-hidden ${
-              isOpen ? "" : "hidden"
-            }`}
-          >
-            {items.map((e) => (
-              <li key={e.id} className="flex items-center justify-between gap-2 px-3 py-2 bg-white hover:bg-stone-50">
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    <span className="font-medium truncate">{e.description}</span>
-                    {receiptCounts[e.id] > 0 && (
-                      <FileText className="w-3.5 h-3.5 text-stone-400 shrink-0" />
-                    )}
+          <div key={phase.key} className="p-3 sm:p-4">
+            <button
+              type="button"
+              onClick={() => toggle(phase.key)}
+              aria-expanded={isOpen}
+              className={`w-full flex items-center justify-between gap-2 text-left group ${
+                isOpen ? "mb-2" : ""
+              }`}
+            >
+              <h3 className="text-sm font-medium text-stone-800 flex items-center gap-1.5 min-w-0">
+                <ChevronRight
+                  className={`w-4 h-4 text-stone-400 shrink-0 transition-transform ${
+                    isOpen ? "rotate-90" : ""
+                  }`}
+                />
+                <span className="truncate group-hover:text-teal-800">
+                  {phase.label}
+                </span>
+              </h3>
+              <div className="text-xs text-stone-500 whitespace-nowrap">
+                {items.length} {items.length === 1 ? "entry" : "entries"} ·{" "}
+                <span className="font-medium text-stone-700">
+                  ${subtotal.toLocaleString()}
+                </span>
+              </div>
+            </button>
+            <ul
+              className={`text-sm divide-y divide-stone-100 border border-stone-100 rounded-lg overflow-hidden ${
+                isOpen ? "" : "hidden"
+              }`}
+            >
+              {items.map((e) => (
+                <li key={e.id} className="px-3 py-2 bg-white hover:bg-stone-50">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <span className="font-medium break-words">
+                          {e.description}
+                        </span>
+                        {receiptCounts[e.id] > 0 && (
+                          <FileText className="w-3.5 h-3.5 text-stone-400 shrink-0" />
+                        )}
+                      </div>
+                      <div className="text-xs text-stone-500 flex items-center gap-1.5 flex-wrap">
+                        <span>
+                          {format(parseDbDate(e.expense_date), "MMM d, yyyy")} ·{" "}
+                          {categoryLabel(e.category)}
+                          {e.vendor ? ` · ${e.vendor}` : ""}
+                        </span>
+                        <PaidByTag expense={e} />
+                      </div>
+                    </div>
+                    <div className="text-right whitespace-nowrap flex items-center gap-2">
+                      <span className="font-medium">
+                        ${Number(e.amount).toLocaleString()}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => onEdit(e)}
+                        className="text-stone-400 hover:text-teal-700"
+                        title="Edit"
+                      >
+                        <Pencil className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onDelete(e.id)}
+                        className="text-stone-400 hover:text-red-600"
+                        title="Delete"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
                   </div>
-                  <div className="text-xs text-stone-500 flex items-center gap-1.5 flex-wrap">
-                    <span>
-                      {format(parseDbDate(e.expense_date), "MMM d, yyyy")} ·{" "}
-                      {categoryLabel(e.category)}
-                      {e.vendor ? ` · ${e.vendor}` : ""}
-                    </span>
-                    <PaidByTag expense={e} />
-                  </div>
-                </div>
-                <div className="text-right whitespace-nowrap flex items-center gap-2">
-                  <span className="font-medium">${Number(e.amount).toLocaleString()}</span>
-                  <button
-                    type="button"
-                    onClick={() => onEdit(e)}
-                    className="text-stone-400 hover:text-teal-700"
-                    title="Edit"
-                  >
-                    <Pencil className="w-4 h-4" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onDelete(e.id)}
-                    className="text-stone-400 hover:text-red-600"
-                    title="Delete"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
-                </div>
-              </li>
-            ))}
-          </ul>
-        </div>
+                  <ExpenseLines expense={e} />
+                </li>
+              ))}
+            </ul>
+          </div>
         );
       })}
 

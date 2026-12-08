@@ -99,6 +99,56 @@ export async function selectConstructionExpensesSince(supabase: any, since: stri
     .gte("expense_date", since);
 }
 
+/** One line item inside a row the importer rolled up. */
+export type ImportedLine = {
+  date: string | null;
+  description: string;
+  amount: number | null;
+};
+
+/**
+ * The importer groups a file's rows into one expense per trade and keeps the
+ * individual charges as bullet lines in the notes, so "19 transactions —
+ * Misc. $5,086.09" is the only thing on screen and the nineteen charges
+ * behind it cannot be read. This parses them back out.
+ *
+ * A line looks like:
+ *   • 2026-11-18 Lowes — two mirrors (half of shared charge) — $86.58
+ * The description itself contains dashes, so the amount is taken from the end
+ * and the date from the start, leaving whatever is between them untouched.
+ */
+export function importedLinesOf(row: any): ImportedLine[] {
+  const notes = String(row?.notes || "");
+  if (!notes.includes("•")) return [];
+  const out: ImportedLine[] = [];
+  for (const raw of notes.split("\n")) {
+    const line = raw.trim();
+    if (!line.startsWith("•")) continue;
+    let rest = line.replace(/^•\s*/, "");
+
+    let amount: number | null = null;
+    const money = rest.match(/\s[—–-]\s\$(-?[\d,]+(?:\.\d{1,2})?)\s*$/);
+    if (money && money.index !== undefined) {
+      const parsed = Number(money[1].replace(/,/g, ""));
+      if (Number.isFinite(parsed)) {
+        amount = parsed;
+        rest = rest.slice(0, money.index).trim();
+      }
+    }
+
+    let date: string | null = null;
+    const day = rest.match(/^(\d{4}-\d{2}-\d{2})\s+/);
+    if (day) {
+      date = day[1];
+      rest = rest.slice(day[0].length);
+    }
+
+    const description = rest.trim();
+    if (description || amount !== null) out.push({ date, description, amount });
+  }
+  return out;
+}
+
 export type BuildTotals = {
   /** Everything the project cost: the lot plus the build. */
   cost: number;
