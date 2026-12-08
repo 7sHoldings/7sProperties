@@ -3,7 +3,7 @@ import { entryTypeOf, isBuilderPayment, normalizeCategory, paidByOf } from "@/li
 
 import { useMemo, useState } from "react";
 import { format } from "date-fns";
-import { Search, Plus, Pencil, FileText } from "lucide-react";
+import { Search, Plus, Pencil, FileText, ChevronRight } from "lucide-react";
 import { toast } from "sonner";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
@@ -470,7 +470,10 @@ function ExpensesTable({
             ))}
             <tr className="border-t border-stone-200 bg-stone-50 font-medium">
               <td className="px-4 py-2 text-stone-600" colSpan={4}>
-                Filtered total
+                Total
+                <span className="ml-2 text-xs font-normal text-stone-500">
+                  {expenses.length} {expenses.length === 1 ? "entry" : "entries"}
+                </span>
               </td>
               <td className="px-4 py-2 text-right">${total.toLocaleString()}</td>
               <td />
@@ -517,8 +520,13 @@ function ExpensesTable({
           </div>
         ))}
         <div className="bg-stone-50 rounded-lg px-3 py-2 text-sm flex justify-between font-medium">
-          <span>Filtered total</span>
-          <span>${total.toLocaleString()}</span>
+          <span>Total</span>
+          <span>
+            <span className="text-xs font-normal text-stone-500 mr-2">
+              {expenses.length} {expenses.length === 1 ? "entry" : "entries"}
+            </span>
+            ${total.toLocaleString()}
+          </span>
         </div>
       </div>
     </>
@@ -565,18 +573,65 @@ function PhaseGroupedView({
       }));
   }, [expenses]);
 
+  const grandTotal = grouped.reduce((s, g) => s + g.subtotal, 0);
+  const entryCount = grouped.reduce((s, g) => s + g.items.length, 0);
+
+  // Closed to begin with: the point of grouping is to read five subtotals at a
+  // glance, which forty rows of detail defeat. Opening one is a tap.
+  const [openKeys, setOpenKeys] = useState<Set<string>>(new Set());
+  const allOpen = grouped.length > 0 && grouped.every((g) => openKeys.has(g.phase.key));
+
+  function toggle(key: string) {
+    setOpenKeys((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  }
+
   return (
     <div className="divide-y divide-stone-100">
-      {grouped.map(({ phase, items, subtotal }) => (
+      <div className="px-3 sm:px-4 py-2 flex justify-end">
+        <button
+          type="button"
+          onClick={() => setOpenKeys(allOpen ? new Set() : new Set(grouped.map((g) => g.phase.key)))}
+          className="text-xs text-teal-700 hover:text-teal-900"
+        >
+          {allOpen ? "Collapse all" : "Expand all"}
+        </button>
+      </div>
+
+      {grouped.map(({ phase, items, subtotal }) => {
+        const isOpen = openKeys.has(phase.key);
+        return (
         <div key={phase.key} className="p-3 sm:p-4">
-          <div className="flex items-center justify-between mb-2">
-            <h3 className="text-sm font-medium text-stone-800">{phase.label}</h3>
-            <div className="text-xs text-stone-500">
+          <button
+            type="button"
+            onClick={() => toggle(phase.key)}
+            aria-expanded={isOpen}
+            className={`w-full flex items-center justify-between gap-2 text-left group ${
+              isOpen ? "mb-2" : ""
+            }`}
+          >
+            <h3 className="text-sm font-medium text-stone-800 flex items-center gap-1.5 min-w-0">
+              <ChevronRight
+                className={`w-4 h-4 text-stone-400 shrink-0 transition-transform ${
+                  isOpen ? "rotate-90" : ""
+                }`}
+              />
+              <span className="truncate group-hover:text-teal-800">{phase.label}</span>
+            </h3>
+            <div className="text-xs text-stone-500 whitespace-nowrap">
               {items.length} {items.length === 1 ? "entry" : "entries"} ·{" "}
               <span className="font-medium text-stone-700">${subtotal.toLocaleString()}</span>
             </div>
-          </div>
-          <ul className="text-sm divide-y divide-stone-100 border border-stone-100 rounded-lg overflow-hidden">
+          </button>
+          <ul
+            className={`text-sm divide-y divide-stone-100 border border-stone-100 rounded-lg overflow-hidden ${
+              isOpen ? "" : "hidden"
+            }`}
+          >
             {items.map((e) => (
               <li key={e.id} className="flex items-center justify-between gap-2 px-3 py-2 bg-white hover:bg-stone-50">
                 <div className="min-w-0 flex-1">
@@ -618,7 +673,18 @@ function PhaseGroupedView({
             ))}
           </ul>
         </div>
-      ))}
+        );
+      })}
+
+      <div className="px-3 sm:px-4 py-3 bg-stone-50 flex items-center justify-between text-sm font-medium">
+        <span>Total</span>
+        <span>
+          <span className="text-xs font-normal text-stone-500 mr-2">
+            {entryCount} {entryCount === 1 ? "entry" : "entries"}
+          </span>
+          ${grandTotal.toLocaleString()}
+        </span>
+      </div>
     </div>
   );
 }
