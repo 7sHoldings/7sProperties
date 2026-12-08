@@ -38,6 +38,8 @@ export default function ConstructionInvoiceImport({ projectId, projectName }: Pr
   const [projects, setProjects] = useState<ProjectRef[]>([]);
   const [ledger, setLedger] = useState<LedgerImport | null>(null);
   const [rows, setRows] = useState<ReviewRow[]>([]);
+  const [knownCategories, setKnownCategories] = useState<string[]>([]);
+  const [projectSpent, setProjectSpent] = useState<number | null>(null);
 
   // Other builds are needed so a tagged cost reaches the right house.
   useEffect(() => {
@@ -55,7 +57,31 @@ export default function ConstructionInvoiceImport({ projectId, projectName }: Pr
           }))
         );
       });
-  }, [open]);
+
+    // The categories already in use, so a receipt that carries none is filed
+    // under the same names as everything else instead of inventing new ones.
+    supabase
+      .from("construction_expenses")
+      .select("category, amount, project_id")
+      .then(({ data }) => {
+        const rowsIn = (data || []) as any[];
+        const seen = new Map<string, number>();
+        for (const r of rowsIn) {
+          const c = String(r.category || "").trim();
+          if (c) seen.set(c, (seen.get(c) || 0) + 1);
+        }
+        setKnownCategories(
+          Array.from(seen.entries())
+            .sort((a, b) => b[1] - a[1])
+            .map(([c]) => c)
+        );
+        setProjectSpent(
+          rowsIn
+            .filter((r) => r.project_id === projectId)
+            .reduce((s, r) => s + Number(r.amount), 0)
+        );
+      });
+  }, [open, projectId]);
 
   /** The tags this owner's builds answer to, for the template and the prompt. */
   const tagExamples = useMemo(() => {
@@ -63,29 +89,41 @@ export default function ConstructionInvoiceImport({ projectId, projectName }: Pr
     return names.length ? names : [projectName];
   }, [projects, projectName]);
 
+  /**
+   * One prompt for every kind of source — an accounting report, supplier
+   * invoices, or a pile of receipt photos. Keeping it to a single prompt means
+   * there is nothing to pick between and nothing to get wrong.
+   */
   const promptText = useMemo(() => {
-    const single = tagExamples[0];
     const other = tagExamples[1];
-    const shared = other ? `"${single} and ${other}"` : `"${single}"`;
+    const shared = other ? `"${tagExamples[0]} and ${other}"` : `"${tagExamples[0]}"`;
+    const categoryRule = knownCategories.length
+      ? `- Category: if the document shows one, use its wording. If it doesn't — receipts usually don't — choose the closest of the ones I already use: ${knownCategories.join(", ")}.`
+      : "- Category: if the document shows one, use its wording. If it doesn't, use a short trade name such as Plumbing, Roof, Paint, Building Materials.";
+
     return [
-      "Fill in the attached build-cost template from the construction document I'm sending with it.",
+      "Fill in the attached build-cost template from the documents I'm sending with it.",
+      "",
+      "The documents may be an accounting report, supplier invoices, or photos of till receipts — possibly several at once. Handle whichever I send, and put them all in the one template.",
       "",
       "Rules:",
       `- Keep the header row exactly as it is: ${TEMPLATE_HEADERS.join(", ")}. Do not add, rename or reorder columns.`,
-      "- One row per transaction.",
-      "- Date: YYYY-MM-DD.",
-      "- Description: the supplier or payee. Memo: what it was for.",
-      "- Category: use the category shown in the document, in its own wording.",
+      "- One row per transaction. For a till receipt that means one row for the whole receipt, using the total actually paid including tax — not one row per item on it.",
+      "- Date: YYYY-MM-DD, the date on the document.",
+      "- Description: the shop or supplier. Memo: what was bought.",
+      "- Num: the receipt or invoice number if there is one, otherwise leave it blank.",
+      categoryRule,
       `- Tag: which house the cost belongs to — ${tagExamples
         .map((t) => `"${t}"`)
         .join(", ")}${other ? `, or ${shared} if it covers both` : ""}.`,
       "- Amount: costs as negative numbers, e.g. -4250.00",
       "- Do NOT include loan draws, deposits, transfers in, or refunds. Only money spent on the build.",
-      "- Keep the final TOTAL OUTFLOWS row and set it to the document's own outflow total, so the upload can check nothing was missed.",
+      "- Keep the final TOTAL OUTFLOWS row and set it to the total of every row you added, so the upload can check nothing was missed.",
+      "- Do not guess. If a figure is unreadable, or you can't tell which house a cost belongs to, leave that row out and list it at the end of your reply so I can tell you.",
       "",
       "Return it as a CSV file I can download.",
     ].join("\n");
-  }, [tagExamples]);
+  }, [tagExamples, knownCategories]);
 
   function downloadTemplate() {
     const today = new Date().toISOString().slice(0, 10);
@@ -336,9 +374,9 @@ export default function ConstructionInvoiceImport({ projectId, projectName }: Pr
           {/* Step 2 */}
           <Step n={2} title="Have Claude fill it in from your document">
             <p className="text-xs text-stone-500 mb-2">
-              Give Claude your builder&apos;s PDF, CSV or Excel file <em>together with</em> the
-              blank template, and paste this prompt. A scanned or photographed document is fine —
-              Claude can read it.
+              Attach the blank template <em>together with</em> whatever you have — a builder&apos;s
+              report, supplier invoices, or photos of till receipts, several at once — and paste
+              this prompt. Scans and phone photos are fine; Claude reads those too.
             </p>
             <div className="relative">
               <pre className="text-xs bg-stone-50 border border-stone-200 rounded-md p-3 pr-20 whitespace-pre-wrap font-mono max-h-48 overflow-y-auto">
@@ -382,6 +420,13 @@ export default function ConstructionInvoiceImport({ projectId, projectName }: Pr
               CSV or Excel, up to 10 MB. Anything that isn&apos;t this template is refused, so a
               wrong file can never land in your build costs.
             </p>
+            {projectSpent !== null && projectSpent > 0 && (
+              <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-md px-2 py-1.5 mt-2">
+                {projectName} already has <strong>${projectSpent.toLocaleString()}</strong>{" "}
+                recorded. Nothing here checks for receipts you have entered before, so leave out
+                anything already in the list below.
+              </p>
+            )}
           </Step>
         </div>
       ) : (

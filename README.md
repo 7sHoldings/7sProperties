@@ -219,6 +219,8 @@ What the importer does with a valid template:
   draws), and printed BALANCE / TOTAL rows are never read as transactions.
 - **The template's own TOTAL OUTFLOWS row is reconciled** against what was
   read, so a transcription slip shows as a difference before anything saves.
+- **Nothing de-duplicates.** The upload screen shows what the build already
+  holds and warns that previously entered receipts must be left out.
 - **Nothing saves until Add is pressed.** Every row has a tick box, an
   editable category, an editable amount and a per-row choice of which build.
 
