@@ -25,6 +25,8 @@ export type LedgerRow = {
   isInflow: boolean;
   /** Sign and wording disagree — worth a human glance on the review screen. */
   needsReview: boolean;
+  /** 'cost' = what the house cost; 'builder_payment' = money handed over. */
+  entryType: "cost" | "builder_payment";
   /** A printed subtotal/balance line rather than a transaction. */
   isTotalRow: boolean;
   raw: string[];
@@ -41,7 +43,15 @@ export type LedgerImport = {
   costsAreNegative: boolean;
 };
 
-export type ColumnRole = "date" | "num" | "description" | "memo" | "category" | "tag" | "amount";
+export type ColumnRole =
+  | "date"
+  | "num"
+  | "description"
+  | "memo"
+  | "category"
+  | "tag"
+  | "amount"
+  | "type";
 
 /**
  * The one shape this app accepts for an upload.
@@ -60,6 +70,14 @@ export const TEMPLATE_HEADERS = [
   "Amount",
 ] as const;
 
+/**
+ * Allowed as well, and only this.
+ *
+ * "Type" says whether a row is what the house cost or money handed to the
+ * builder. Leave it out and every row is a cost, which is what most files are.
+ */
+export const OPTIONAL_TEMPLATE_HEADERS = ["Type"] as const;
+
 export type TemplateCheck =
   | { ok: true }
   | { ok: false; missing: string[]; unexpected: string[]; found: string[] };
@@ -72,11 +90,11 @@ export type TemplateCheck =
 export function validateTemplate(headers: string[]): TemplateCheck {
   const found = headers.map((h) => h.trim()).filter((h) => h.length > 0);
   const normalise = (s: string) => s.trim().toLowerCase();
-  const expected = TEMPLATE_HEADERS.map(normalise);
+  const allowed = [...TEMPLATE_HEADERS, ...OPTIONAL_TEMPLATE_HEADERS].map(normalise);
   const actual = found.map(normalise);
 
   const missing = TEMPLATE_HEADERS.filter((h) => !actual.includes(normalise(h)));
-  const unexpected = found.filter((h) => !expected.includes(normalise(h)));
+  const unexpected = found.filter((h) => !allowed.includes(normalise(h)));
 
   if (missing.length === 0 && unexpected.length === 0) return { ok: true };
   return { ok: false, missing, unexpected, found };
@@ -154,6 +172,7 @@ const ROLE_PATTERNS: Array<[ColumnRole, RegExp]> = [
   ["category", /^(category|account|expense account|type|class)$/i],
   ["tag", /^(tag|tags|job|property|customer|project|location)$/i],
   ["amount", /^(amount|total|value|debit|credit)$/i],
+  ["type", /^(type|entry|entry type|kind)$/i],
 ];
 
 /** Find the header row and what each column means. */
@@ -221,6 +240,21 @@ export function parseDateCell(value: string): string | null {
 
 function p2(v: string | number): string {
   return String(v).padStart(2, "0");
+}
+
+/**
+ * Read the optional Type cell. Anything that isn't recognisably a payment to
+ * the builder is a cost, because that is what nearly every row is and a
+ * mislabelled cost is the safer mistake: it stays in the build total, where
+ * it is visible, rather than vanishing into the builder account.
+ */
+export function parseEntryType(value: string): "cost" | "builder_payment" {
+  const text = String(value || "").trim();
+  if (!text) return "cost";
+  if (/\b(builder|advance|draw|payment to|funding|transfer)\b/i.test(text)) {
+    return "builder_payment";
+  }
+  return "cost";
 }
 
 /** Printed summary lines, which are not transactions. */
@@ -340,6 +374,7 @@ export function buildLedger(rows: string[][]): LedgerImport {
       isInflow,
       // Counted as a cost, but its wording reads like money in.
       needsReview: byWording && !isInflow,
+      entryType: parseEntryType(get(r.cells, "type")),
       isTotalRow: false,
       raw: r.cells,
     };

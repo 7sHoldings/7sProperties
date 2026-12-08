@@ -123,8 +123,9 @@ export default function ConstructionInvoiceImport({ projectId, projectName }: Pr
           ]
         : []),
       "- Amount: costs as negative numbers, e.g. -4250.00",
-      "- Do NOT include loan draws, deposits, transfers in, or refunds. Only money spent on the build.",
-      "- Do NOT include advances or progress payments made TO the builder. Those fund the work; the builder's own spending is the cost, and counting both would double it. A supplier's progress payment (\"JDA Cabinets — draw\") IS a cost and should be included.",
+      "- Type: leave it as \"Build cost\" for anything spent on the house. Use \"Paid to builder\" for an advance or draw I handed to the builder — that is money I gave him, not what the house cost, and it is kept in its own section.",
+      "- A supplier's own progress payment (\"JDA Cabinets — draw\") is a Build cost, not a payment to the builder. The distinction is who received it: my builder, or a supplier.",
+      "- Do NOT include money coming IN — loan draws the builder received from the bank, deposits, transfers in, or refunds.",
       "- Keep the final TOTAL OUTFLOWS row and set it to the total of every row you added, so the upload can check nothing was missed.",
       "- Do not guess. If a figure is unreadable, or you can't tell which house a cost belongs to, leave that row out and list it at the end of your reply so I can tell you.",
       "",
@@ -143,11 +144,12 @@ export default function ConstructionInvoiceImport({ projectId, projectName }: Pr
     const a1 = tagExamples[0] || projectName;
     const a2 = tagExamples[1] || a1;
     const data = [
-      [...TEMPLATE_HEADERS],
-      [today, "1001", "Main Street Lumber", "framing pack", "Framing", a1, "-4250.00"],
-      [today, "", "International Plumbing", "rough ins", "Plumbing", a2, "-9860.00"],
-      [today, "", "Copley Surveying", "form surveys", "Misc.", `${a1} and ${a2}`, "-600.00"],
-      ["", "", "TOTAL OUTFLOWS", "", "", "", "-14710.00"],
+      [...TEMPLATE_HEADERS, "Type"],
+      [today, "1001", "Main Street Lumber", "framing pack", "Framing", a1, "-4250.00", "Build cost"],
+      [today, "", "International Plumbing", "rough ins", "Plumbing", a2, "-9860.00", "Build cost"],
+      [today, "", "Copley Surveying", "form surveys", "Misc.", `${a1} and ${a2}`, "-600.00", "Build cost"],
+      [today, "", "Advance to builder", "draw #1", "", a1, "-25000.00", "Paid to builder"],
+      ["", "", "TOTAL OUTFLOWS", "", "", "", "-39710.00", ""],
     ];
     const csv = data
       .map((r) =>
@@ -211,6 +213,22 @@ export default function ConstructionInvoiceImport({ projectId, projectName }: Pr
   }
 
   const assignments = useMemo(() => expandAssignments(rows), [rows]);
+  const costAssignments = useMemo(
+    () => assignments.filter((a) => a.row.entryType === "cost"),
+    [assignments]
+  );
+  const paymentAssignments = useMemo(
+    () => assignments.filter((a) => a.row.entryType === "builder_payment"),
+    [assignments]
+  );
+  const costTotal = useMemo(
+    () => round2(costAssignments.reduce((s, a) => s + a.amount, 0)),
+    [costAssignments]
+  );
+  const paymentTotal = useMemo(
+    () => round2(paymentAssignments.reduce((s, a) => s + a.amount, 0)),
+    [paymentAssignments]
+  );
   const total = useMemo(
     () => round2(assignments.reduce((s, a) => s + a.amount, 0)),
     [assignments]
@@ -228,8 +246,10 @@ export default function ConstructionInvoiceImport({ projectId, projectName }: Pr
   }, [assignments, projects]);
   const rowCount = useMemo(
     () =>
-      new Set(assignments.map((a) => `${a.projectId}|${a.row.category || "Uncategorised"}`)).size,
-    [assignments]
+      new Set(
+        costAssignments.map((a) => `${a.projectId}|${a.row.category || "Uncategorised"}`)
+      ).size + paymentAssignments.length,
+    [costAssignments, paymentAssignments]
   );
 
   function setRow(index: number, patch: Partial<ReviewRow>) {
@@ -256,7 +276,7 @@ export default function ConstructionInvoiceImport({ projectId, projectName }: Pr
         string,
         { projectId: string; category: string; rows: typeof assignments }
       >();
-      for (const a of assignments) {
+      for (const a of costAssignments) {
         const category = a.row.category.trim() || "other";
         const key = `${a.projectId}|${category}`;
         const bucket = buckets.get(key) || { projectId: a.projectId, category, rows: [] };
@@ -279,6 +299,7 @@ export default function ConstructionInvoiceImport({ projectId, projectName }: Pr
         return {
           owner_id: user.id,
           project_id: b.projectId,
+          entry_type: "cost",
           expense_date: dates[dates.length - 1] || fallbackDate,
           amount,
           category: b.category,
@@ -288,9 +309,25 @@ export default function ConstructionInvoiceImport({ projectId, projectName }: Pr
         };
       });
 
+      // Payments to the builder stay one row per transaction: there are few of
+      // them, and the date and amount of each is the whole point.
+      const paymentPayload = paymentAssignments.map((a) => ({
+        owner_id: user.id,
+        project_id: a.projectId,
+        entry_type: "builder_payment",
+        expense_date: a.row.date || fallbackDate,
+        amount: a.amount,
+        category: "builder_payment",
+        description: a.row.description || "Payment to builder",
+        vendor: null,
+        notes: [a.row.memo, `Imported from ${file?.name || "the build-cost template"}`]
+          .filter(Boolean)
+          .join("\n"),
+      }));
+
       const { data: created, error } = await supabase
         .from("construction_expenses")
-        .insert(payload)
+        .insert([...payload, ...paymentPayload])
         .select("id, amount");
       if (error) {
         toast.error(error.message);
@@ -323,8 +360,10 @@ export default function ConstructionInvoiceImport({ projectId, projectName }: Pr
         }
       }
 
+      const n = payload.length + paymentPayload.length;
       toast.success(
-        `Added ${payload.length} expense row${payload.length === 1 ? "" : "s"} ($${total.toLocaleString()})`
+        `Added ${n} row${n === 1 ? "" : "s"} — $${costTotal.toLocaleString()} build cost` +
+          (paymentTotal > 0 ? `, $${paymentTotal.toLocaleString()} paid to builder` : "")
       );
       setOpen(false);
       reset();
@@ -446,8 +485,14 @@ export default function ConstructionInvoiceImport({ projectId, projectName }: Pr
         <>
           <div className="px-4 py-3 border-b border-stone-100 text-sm flex flex-wrap gap-x-6 gap-y-1">
             <span>
-              Importing <strong>${total.toLocaleString()}</strong> as <strong>{rowCount}</strong>{" "}
-              expense row{rowCount === 1 ? "" : "s"}
+              Build cost <strong>${costTotal.toLocaleString()}</strong>
+              {paymentTotal > 0 && (
+                <>
+                  {" · "}paid to builder{" "}
+                  <strong>${paymentTotal.toLocaleString()}</strong>
+                </>
+              )}{" "}
+              — {rowCount} row{rowCount === 1 ? "" : "s"}
             </span>
             {ledger.statedOutflows != null && (
               <span

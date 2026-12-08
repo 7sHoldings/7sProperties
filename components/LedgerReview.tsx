@@ -107,6 +107,7 @@ export default function LedgerReview({ rows, projects, onChange }: Props) {
               <th className="text-left px-3 py-2 font-medium w-24">Date</th>
               <th className="text-left px-3 py-2 font-medium">Payee / memo</th>
               <th className="text-left px-3 py-2 font-medium w-36">Category</th>
+              <th className="text-left px-3 py-2 font-medium w-36">Counts as</th>
               <th className="text-left px-3 py-2 font-medium w-44">Goes to</th>
               <th className="text-right px-3 py-2 font-medium w-28">Amount</th>
             </tr>
@@ -150,10 +151,25 @@ export default function LedgerReview({ rows, projects, onChange }: Props) {
                     <input
                       value={r.category}
                       onChange={(e) => onChange(r.index, { category: e.target.value })}
-                      disabled={muted}
-                      placeholder="Uncategorised"
+                      disabled={muted || r.entryType === "builder_payment"}
+                      placeholder={r.entryType === "builder_payment" ? "—" : "Uncategorised"}
                       className="w-full px-2 py-1 text-sm border border-stone-200 rounded disabled:bg-stone-50"
                     />
+                  </td>
+                  <td className="px-3 py-2 align-top">
+                    <select
+                      value={r.entryType}
+                      onChange={(e) =>
+                        onChange(r.index, {
+                          entryType: e.target.value as ReviewRow["entryType"],
+                        })
+                      }
+                      disabled={muted}
+                      className="w-full px-2 py-1 text-sm border border-stone-200 rounded bg-white disabled:bg-stone-50"
+                    >
+                      <option value="cost">Build cost</option>
+                      <option value="builder_payment">Paid to builder</option>
+                    </select>
                   </td>
                   <td className="px-3 py-2 align-top">
                     <select
