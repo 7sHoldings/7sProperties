@@ -11,12 +11,17 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
+        {/*
+          The app is light only. A phone that had the old dark theme switched on
+          keeps '7s-theme' in its storage, so clear it rather than leave a value
+          that means nothing but would come back if dark mode ever returned.
+        */}
         <script
           dangerouslySetInnerHTML={{
             __html: `
               try {
-                var t = localStorage.getItem('7s-theme');
-                if (t === 'dark') document.documentElement.classList.add('dark');
+                document.documentElement.classList.remove('dark');
+                localStorage.removeItem('7s-theme');
               } catch (e) {}
             `,
           }}

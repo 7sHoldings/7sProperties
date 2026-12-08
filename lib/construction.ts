@@ -100,8 +100,12 @@ export async function selectConstructionExpensesSince(supabase: any, since: stri
 }
 
 export type BuildTotals = {
-  /** What the house cost: materials, labour, permits. */
+  /** Everything the project cost: the lot plus the build. */
   cost: number;
+  /** The lot on its own. */
+  landCost: number;
+  /** The house on its own: materials, labour, permits. cost - landCost. */
+  buildCost: number;
   /** Of that cost, what the builder paid for out of his advances. */
   builderPaidCost: number;
   /** Of that cost, what the owner bought directly. */
@@ -123,14 +127,24 @@ export function splitTotals(rows: any[]): BuildTotals {
   let builderPaidCost = 0;
   let ownerPaidCost = 0;
   let paidToBuilder = 0;
+  let landCost = 0;
   for (const r of rows || []) {
     const amount = Number(r.amount) || 0;
-    if (isBuilderPayment(r)) paidToBuilder += amount;
-    else if (paidByOf(r) === "builder") builderPaidCost += amount;
+    if (isBuilderPayment(r)) {
+      paidToBuilder += amount;
+      continue;
+    }
+    // The lot still counts toward what the project cost and toward who paid
+    // for it; it is only held apart from the build.
+    if (isLandCost(r)) landCost += amount;
+    if (paidByOf(r) === "builder") builderPaidCost += amount;
     else ownerPaidCost += amount;
   }
+  const cost = builderPaidCost + ownerPaidCost;
   return {
-    cost: round2(builderPaidCost + ownerPaidCost),
+    cost: round2(cost),
+    landCost: round2(landCost),
+    buildCost: round2(cost - landCost),
     builderPaidCost: round2(builderPaidCost),
     ownerPaidCost: round2(ownerPaidCost),
     paidToBuilder: round2(paidToBuilder),
@@ -167,7 +181,23 @@ const CATEGORY_SYNONYMS: Record<string, string> = {
   "gc fee": "GC Fee",
   "windows doors": "Windows And Doors",
   "doors and trim": "Doors And Trim",
+  // The lot. Not a trade, however it was spelled.
+  land: "Land",
+  lot: "Land",
+  "lot cost": "Land",
+  "land cost": "Land",
+  "lot purchase": "Land",
 };
+
+/**
+ * The lot is not a trade. Buying the ground is a one-off purchase that happens
+ * before a hammer is lifted, and leaving it inside the build cost makes a
+ * $30,851 lot read as $30,851 of materials -- it distorts the per-trade
+ * breakdown and any comparison of what two houses cost to build.
+ */
+export function isLandCost(row: any): boolean {
+  return !isBuilderPayment(row) && normalizeCategory(row?.category) === "Land";
+}
 
 export function normalizeCategory(raw: string | null | undefined): string {
   const cleaned = String(raw || "")

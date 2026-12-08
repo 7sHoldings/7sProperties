@@ -8,7 +8,12 @@ import ConstructionInvoiceImport from "@/components/ConstructionInvoiceImport";
 import ConvertToPropertyButton from "@/components/ConvertToPropertyButton";
 import PropertyPhotoGallery from "@/components/PropertyPhotoGallery";
 import { parseDbDate } from "@/lib/dates";
-import { isBuilderPayment, normalizeCategory, splitTotals } from "@/lib/construction";
+import {
+  isBuilderPayment,
+  isLandCost,
+  normalizeCategory,
+  splitTotals,
+} from "@/lib/construction";
 
 function money(n: number): string {
   return n.toLocaleString("en-US", {
@@ -95,9 +100,11 @@ export default async function ConstructionDetailPage({
     coverUrl = signed?.signedUrl || null;
   }
 
-  // Spend by category — build costs only; a payment to the builder is not a
-  // trade and would distort the breakdown.
-  const byCategory = costRows.reduce<Record<string, number>>((acc, e: any) => {
+  // Spend by trade. A payment to the builder is not a trade, and neither is
+  // the lot: at $30,851 against a $650 foundation it would sit on top of the
+  // list and squash every real trade's bar to nothing.
+  const tradeRows = costRows.filter((e) => !isLandCost(e));
+  const byCategory = tradeRows.reduce<Record<string, number>>((acc, e: any) => {
     // Group on the normalised label, so one trade is one line however its
     // name was spelled when the row was created.
     const k = normalizeCategory(e.category);
@@ -169,79 +176,96 @@ export default async function ConstructionDetailPage({
         </div>
       </div>
 
-      <div
-        className={`grid gap-3 mb-5 ${
-          builderRows.length > 0 ? "grid-cols-1 sm:grid-cols-3" : "grid-cols-2 sm:grid-cols-3"
-        }`}
-      >
-        <Stat
-          label="What the house cost"
-          value={`$${money(spent)}`}
-          hint={
-            totals.builderPaidCost > 0 && totals.ownerPaidCost > 0
-              ? `$${money(totals.builderPaidCost)} builder · $${money(totals.ownerPaidCost)} you`
-              : `${costRows.length} ${costRows.length === 1 ? "entry" : "entries"}`
-          }
+      {/*
+        Statements, not tiles. Each block lists its parts and rules off into
+        the total they make, the way a bill does, so the arithmetic is visible
+        rather than something the reader has to do in his head. Three tiles
+        side by side showed three numbers and no relationship between them.
+      */}
+      <div className="bg-white border border-stone-200 rounded-xl divide-y divide-stone-200 mb-5">
+        <MoneyTable
+          heading="What this project cost"
+          rows={[
+            ...(totals.landCost > 0
+              ? [
+                  {
+                    term: "The lot",
+                    detail: "land, bought before building",
+                    value: `$${money(totals.landCost)}`,
+                  },
+                ]
+              : []),
+            {
+              term: "The house",
+              detail: "materials, labour, permits",
+              value: `$${money(totals.buildCost)}`,
+            },
+          ]}
+          footLabel="Total project cost"
+          footValue={`$${money(totals.cost)}`}
         />
-        {builderRows.length > 0 ? (
-          <>
-            <Stat
-              label="Money you gave the builder"
-              value={`$${money(totals.paidToBuilder)}`}
-              hint={`${builderRows.length} ${builderRows.length === 1 ? "payment" : "payments"}`}
-            />
-            <Stat
-              label={totals.balance >= 0 ? "Builder still holds" : "You still owe the builder"}
-              value={`$${money(Math.abs(totals.balance))}`}
-              hint={
-                totals.balance >= 0
-                  ? "given to him, not yet spent"
-                  : "he spent beyond what you gave"
-              }
-              tone={totals.balance >= 0 ? undefined : "rose"}
-            />
-          </>
-        ) : (
-          <>
-            <Stat label="Budget" value={budget > 0 ? `$${budget.toLocaleString()}` : "—"} />
-            <Stat
-              label="Remaining"
-              value={budget > 0 ? `$${remaining.toLocaleString()}` : "—"}
-              tone={budget > 0 && remaining < 0 ? "rose" : undefined}
-            />
-          </>
+
+        {totals.builderPaidCost > 0 && totals.ownerPaidCost > 0 && (
+          <MoneyTable
+            heading="Who paid for it"
+            rows={[
+              {
+                term: "The builder",
+                detail: "out of the advances you gave him",
+                value: `$${money(totals.builderPaidCost)}`,
+              },
+              {
+                term: "You, directly",
+                detail: "your own money, no advance behind it",
+                value: `$${money(totals.ownerPaidCost)}`,
+              },
+            ]}
+            footLabel="Total project cost"
+            footValue={`$${money(totals.cost)}`}
+          />
+        )}
+
+        {builderRows.length > 0 && (
+          <MoneyTable
+            heading="Where you stand with the builder"
+            rows={[
+              {
+                term: "You gave him",
+                detail: `${builderRows.length} ${
+                  builderRows.length === 1 ? "payment" : "payments"
+                }`,
+                value: `$${money(totals.paidToBuilder)}`,
+              },
+              {
+                term: "He spent on this house",
+                detail: "the part of the cost he paid for",
+                value: `\u2212$${money(totals.builderPaidCost)}`,
+              },
+            ]}
+            footLabel={totals.balance >= 0 ? "He is still holding" : "He is out of pocket"}
+            footValue={`$${money(Math.abs(totals.balance))}`}
+            footTone={totals.balance >= 0 ? undefined : "rose"}
+            note={
+              totals.balance >= 0
+                ? "Money you have given him that has not been spent yet."
+                : "He has spent more on this house than you have given him."
+            }
+          />
+        )}
+
+        {budget > 0 && (
+          <MoneyTable
+            heading="Against budget"
+            rows={[
+              { term: "Budget", value: `$${money(budget)}` },
+              { term: "Spent so far", value: `\u2212$${money(totals.cost)}` },
+            ]}
+            footLabel={remaining >= 0 ? "Left to spend" : "Over budget by"}
+            footValue={`$${money(Math.abs(remaining))}`}
+            footTone={remaining < 0 ? "rose" : undefined}
+          />
         )}
       </div>
-
-      {builderRows.length > 0 && (
-        <p className="text-sm text-stone-600 bg-stone-50 border border-stone-200 rounded-lg px-3 py-2 mb-5">
-          The builder spent{" "}
-          <span className="font-medium text-stone-800">${money(totals.builderPaidCost)}</span> and
-          you gave him{" "}
-          <span className="font-medium text-stone-800">${money(totals.paidToBuilder)}</span>, so{" "}
-          {totals.balance >= 0 ? (
-            <>
-              he is holding{" "}
-              <span className="font-medium text-stone-800">${money(totals.balance)}</span> he has
-              not spent yet.
-            </>
-          ) : (
-            <>
-              he is{" "}
-              <span className="font-medium text-rose-700">${money(Math.abs(totals.balance))}</span>{" "}
-              out of pocket.
-            </>
-          )}
-          {totals.ownerPaidCost > 0 && (
-            <>
-              {" "}
-              On top of that you bought{" "}
-              <span className="font-medium text-stone-800">${money(totals.ownerPaidCost)}</span>{" "}
-              yourself, which the advances never covered.
-            </>
-          )}
-        </p>
-      )}
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-3 mb-3">
         <div id="add-expense" className="lg:col-span-2 scroll-mt-20 space-y-3">
@@ -272,7 +296,8 @@ export default async function ConstructionDetailPage({
           ) : (
             <ul className="text-sm space-y-2">
               {categories.map(([cat, amt]) => {
-                const catPct = spent > 0 ? Math.round((amt / spent) * 100) : 0;
+                const catPct =
+                  totals.buildCost > 0 ? Math.round((amt / totals.buildCost) * 100) : 0;
                 return (
                   <li key={cat}>
                     <div className="flex justify-between mb-1">
@@ -355,24 +380,68 @@ export default async function ConstructionDetailPage({
   );
 }
 
-function Stat({
-  label,
-  value,
-  tone,
-  hint,
+type MoneyRow = { term: string; detail?: string; value: string };
+
+/**
+ * A short statement: its parts, a rule, and the total they come to. The
+ * amounts are a real column, so they line up on the decimal point -- which is
+ * what makes two figures comparable at a glance.
+ */
+function MoneyTable({
+  heading,
+  rows,
+  footLabel,
+  footValue,
+  footTone,
+  note,
 }: {
-  label: string;
-  value: string;
-  tone?: "rose";
-  hint?: string;
+  heading: string;
+  rows: MoneyRow[];
+  footLabel: string;
+  footValue: string;
+  footTone?: "rose";
+  note?: string;
 }) {
   return (
-    <div className="bg-white border border-stone-200 rounded-xl p-3 sm:p-4">
-      <div className="text-xs text-stone-500 mb-1">{label}</div>
-      <div className={`text-lg font-medium ${tone === "rose" ? "text-rose-600" : ""}`}>
-        {value}
-      </div>
-      {hint && <div className="text-xs text-stone-500 mt-0.5">{hint}</div>}
+    <div className="px-4 py-3">
+      <h2 className="text-sm font-medium text-stone-700 mb-1">{heading}</h2>
+      <table className="w-full text-sm">
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.term} className="align-baseline">
+              <td className="py-1 pr-3 text-stone-600">
+                {r.term}
+                {r.detail && (
+                  <span className="block text-xs text-stone-500">{r.detail}</span>
+                )}
+              </td>
+              <td className="py-1 text-right tabular-nums whitespace-nowrap text-stone-800">
+                {r.value}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+        <tfoot>
+          <tr className="border-t border-stone-300">
+            <th
+              scope="row"
+              className={`py-1.5 pr-3 text-left font-medium ${
+                footTone === "rose" ? "text-rose-800" : "text-stone-800"
+              }`}
+            >
+              {footLabel}
+            </th>
+            <td
+              className={`py-1.5 text-right font-semibold tabular-nums whitespace-nowrap ${
+                footTone === "rose" ? "text-rose-700" : "text-stone-900"
+              }`}
+            >
+              {footValue}
+            </td>
+          </tr>
+        </tfoot>
+      </table>
+      {note && <p className="text-xs text-stone-500 mt-1.5">{note}</p>}
     </div>
   );
 }
