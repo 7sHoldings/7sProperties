@@ -57,6 +57,48 @@ export function isMissingPaidBy(error: any): boolean {
   return /paid_by/.test(text) && /(column|schema cache)/i.test(text);
 }
 
+/** As isMissingPaidBy, for the older entry_type column (v16). */
+export function isMissingEntryType(error: any): boolean {
+  if (!error) return false;
+  const code = String(error.code || "");
+  const text = `${error.message || ""} ${error.details || ""} ${error.hint || ""}`;
+  if (code === "42703" || code === "PGRST204") return /entry_type/.test(text) || code === "PGRST204";
+  return /entry_type/.test(text) && /(column|schema cache)/i.test(text);
+}
+
+/**
+ * Projects with their expense rows, carrying entry_type so a caller can tell
+ * build cost from money handed to the builder. Falls back to the bare amount
+ * where the column is not there yet: a page that reads every row as a cost is
+ * wrong by the advances, but a page that fails to load shows the owner
+ * nothing at all, which is worse.
+ */
+export async function selectProjectsWithExpenses(supabase: any, columns: string) {
+  const first = await supabase
+    .from("construction_projects")
+    .select(`${columns}, construction_expenses(amount, entry_type)`);
+  if (!first.error || !isMissingEntryType(first.error)) return first;
+  return supabase
+    .from("construction_projects")
+    .select(`${columns}, construction_expenses(amount)`);
+}
+
+/**
+ * Construction expense rows from a date onward, carrying entry_type where the
+ * column exists. Same fallback reasoning as selectProjectsWithExpenses.
+ */
+export async function selectConstructionExpensesSince(supabase: any, since: string) {
+  const first = await supabase
+    .from("construction_expenses")
+    .select("amount, expense_date, entry_type")
+    .gte("expense_date", since);
+  if (!first.error || !isMissingEntryType(first.error)) return first;
+  return supabase
+    .from("construction_expenses")
+    .select("amount, expense_date")
+    .gte("expense_date", since);
+}
+
 export type BuildTotals = {
   /** What the house cost: materials, labour, permits. */
   cost: number;

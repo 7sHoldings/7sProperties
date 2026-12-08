@@ -1,13 +1,19 @@
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import ConstructionProjectsList from "@/components/ConstructionProjectsList";
+import { selectProjectsWithExpenses, splitTotals } from "@/lib/construction";
 
 export default async function ConstructionPage() {
   const supabase = await createClient();
 
-  const { data: projects } = await supabase
-    .from("construction_projects")
-    .select("*, construction_expenses(amount)");
+  const { data: projects, error: projectsError } = await selectProjectsWithExpenses(
+    supabase,
+    "*"
+  );
+  if (projectsError) {
+    // A failed query must never render as "you have no builds".
+    console.error("construction projects query failed", projectsError);
+  }
 
   const list = (projects || []) as any[];
 
@@ -39,9 +45,15 @@ export default async function ConstructionPage() {
     (s: number, p: any) => s + (Number(p.budget) || 0),
     0
   );
+  // Money handed to the builder funds the work; it is not what a house cost.
+  // Adding the two made every build look ~$150,000 dearer here than on its
+  // own page.
   const totalSpent = list.reduce(
-    (s: number, p: any) =>
-      s + (p.construction_expenses || []).reduce((a: number, e: any) => a + Number(e.amount), 0),
+    (s: number, p: any) => s + splitTotals(p.construction_expenses || []).cost,
+    0
+  );
+  const totalToBuilder = list.reduce(
+    (s: number, p: any) => s + splitTotals(p.construction_expenses || []).paidToBuilder,
     0
   );
   const inProgress = list.filter((p: any) => p.status === "in_progress").length;
@@ -69,12 +81,14 @@ export default async function ConstructionPage() {
           <Stat label="Active builds" value={String(inProgress)} />
           <Stat label="Total budget" value={`$${totalBudget.toLocaleString()}`} />
           <Stat
-            label="Total spent"
+            label="Total build cost"
             value={`$${totalSpent.toLocaleString()}`}
             sub={
-              totalBudget > 0
-                ? `${Math.round((totalSpent / totalBudget) * 100)}% of budget`
-                : undefined
+              totalToBuilder > 0
+                ? `plus $${totalToBuilder.toLocaleString()} paid to builders`
+                : totalBudget > 0
+                  ? `${Math.round((totalSpent / totalBudget) * 100)}% of budget`
+                  : undefined
             }
           />
         </div>

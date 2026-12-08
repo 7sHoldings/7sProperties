@@ -5,6 +5,7 @@ import Link from "next/link";
 import { format } from "date-fns";
 import { Search, Building2 } from "lucide-react";
 import { parseDbDate } from "@/lib/dates";
+import { splitTotals } from "@/lib/construction";
 
 const STATUS_LABEL: Record<string, string> = {
   planning: "Planning",
@@ -64,7 +65,7 @@ type Project = {
   created_at: string;
   updated_at: string | null;
   cover_url?: string | null;
-  construction_expenses?: { amount: number | string }[];
+  construction_expenses?: { amount: number | string; entry_type?: string | null }[];
 };
 
 type Props = { projects: Project[] };
@@ -93,10 +94,7 @@ export default function ConstructionProjectsList({ projects }: Props) {
     if (budgetFilter !== "all") {
       list = list.filter((p) => {
         const budget = Number(p.budget) || 0;
-        const spent = (p.construction_expenses || []).reduce(
-          (s, e) => s + Number(e.amount),
-          0
-        );
+        const spent = splitTotals(p.construction_expenses || []).cost;
         if (budgetFilter === "has_budget") return budget > 0;
         if (budgetFilter === "no_budget") return budget <= 0;
         if (budgetFilter === "over") return budget > 0 && spent > budget;
@@ -118,14 +116,8 @@ export default function ConstructionProjectsList({ projects }: Props) {
         case "name_asc":
           return a.name.localeCompare(b.name);
         case "spent_desc": {
-          const aSpent = (a.construction_expenses || []).reduce(
-            (s, e) => s + Number(e.amount),
-            0
-          );
-          const bSpent = (b.construction_expenses || []).reduce(
-            (s, e) => s + Number(e.amount),
-            0
-          );
+          const aSpent = splitTotals(a.construction_expenses || []).cost;
+          const bSpent = splitTotals(b.construction_expenses || []).cost;
           return bSpent - aSpent;
         }
         case "budget_desc":
@@ -325,10 +317,10 @@ function StatusChip({
 }
 
 function ProjectCard({ project: p }: { project: Project }) {
-  const spent = (p.construction_expenses || []).reduce(
-    (s, e) => s + Number(e.amount),
-    0
-  );
+  // An advance funds the work; it is not what the house cost. Adding the two
+  // made this card contradict the project's own page by the whole advance.
+  const totals = splitTotals(p.construction_expenses || []);
+  const spent = totals.cost;
   const budget = Number(p.budget) || 0;
   const pct = budget > 0 ? Math.min(100, Math.round((spent / budget) * 100)) : 0;
   return (
@@ -360,9 +352,15 @@ function ProjectCard({ project: p }: { project: Project }) {
             <p className="text-xs text-stone-500 mt-0.5 mb-3 truncate">{p.address}</p>
           )}
           <div className="text-sm flex justify-between mb-1">
-            <span className="text-stone-500">Spent</span>
+            <span className="text-stone-500">Build cost</span>
             <span className="font-medium">${spent.toLocaleString()}</span>
           </div>
+          {totals.paidToBuilder > 0 && (
+            <div className="text-sm flex justify-between mb-1">
+              <span className="text-stone-500">Paid to builder</span>
+              <span>${totals.paidToBuilder.toLocaleString()}</span>
+            </div>
+          )}
           <div className="text-sm flex justify-between mb-2">
             <span className="text-stone-500">Budget</span>
             <span>{budget > 0 ? `$${budget.toLocaleString()}` : "—"}</span>

@@ -26,6 +26,11 @@ import LeaseAlerts from "@/components/LeaseAlerts";
 import ActivityFeed from "@/components/ActivityFeed";
 import { CashflowChart, CategoryPieChart } from "@/components/DashboardCharts";
 import { computePnL } from "@/lib/pnl";
+import {
+  selectConstructionExpensesSince,
+  selectProjectsWithExpenses,
+  splitTotals,
+} from "@/lib/construction";
 
 function parseISO(s: string | undefined): Date | null {
   if (!s || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return null;
@@ -196,13 +201,8 @@ export default async function DashboardPage({
       .from("maintenance_requests")
       .select("id, title, status, priority, property_id")
       .in("status", ["open", "in_progress"]),
-    supabase
-      .from("construction_projects")
-      .select("id, name, status, budget, construction_expenses(amount)"),
-    supabase
-      .from("construction_expenses")
-      .select("amount, expense_date")
-      .gte("expense_date", yearStart),
+    selectProjectsWithExpenses(supabase, "id, name, status, budget"),
+    selectConstructionExpensesSince(supabase, yearStart),
     // Range expenses (with category so we can split mortgage vs OpEx)
     supabase
       .from("expenses")
@@ -326,32 +326,23 @@ export default async function DashboardPage({
     (s, p) => s + (Number(p.budget) || 0),
     0
   );
+  // Build cost only. An advance to the builder is how the work is funded, not
+  // what it cost, and counting it here both inflates the headline and trips
+  // the over-budget warnings on builds that are nowhere near their budget.
   const totalSpentBuild = constructionProjects.reduce(
-    (s, p) =>
-      s + (p.construction_expenses || []).reduce((a: number, e: any) => a + Number(e.amount), 0),
+    (s, p) => s + splitTotals(p.construction_expenses || []).cost,
     0
   );
-  const ytdBuildSpent = constructionYtdExpenses.reduce(
-    (s, e: any) => s + Number(e.amount),
-    0
-  );
+  const ytdBuildSpent = splitTotals(constructionYtdExpenses as any[]).cost;
+  const buildSpend = (p: any) => splitTotals(p.construction_expenses || []).cost;
   const overBudgetProjects = constructionProjects.filter((p) => {
     const b = Number(p.budget) || 0;
-    if (b <= 0) return false;
-    const spent = (p.construction_expenses || []).reduce(
-      (a: number, e: any) => a + Number(e.amount),
-      0
-    );
-    return spent > b;
+    return b > 0 && buildSpend(p) > b;
   });
   const nearBudgetProjects = constructionProjects.filter((p) => {
     const b = Number(p.budget) || 0;
     if (b <= 0) return false;
-    const spent = (p.construction_expenses || []).reduce(
-      (a: number, e: any) => a + Number(e.amount),
-      0
-    );
-    const pct = spent / b;
+    const pct = buildSpend(p) / b;
     return pct >= 0.8 && pct <= 1;
   });
 
