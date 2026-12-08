@@ -189,6 +189,35 @@ npm run migrate         # apply
 A brand-new Supabase project still needs the private `documents` storage bucket
 created by hand (Storage → New bucket) — that isn't a SQL migration.
 
+## Importing build costs from a supplier PDF
+
+On a construction project (Construction → a build → **Import supplier PDF**) you
+can upload a supplier invoice or materials list and have its priced lines read
+into that project's expenses.
+
+- The PDF is read server-side (`/api/construction/parse-invoice`) with pdf.js;
+  text-based PDFs only, up to 10 MB. A scanned photo of an invoice is rejected
+  with a clear message rather than silently returning nothing.
+- `lib/invoiceParser.ts` finds the priced lines. It recognises a line by the
+  money on it, not by column positions, so it copes with differing layouts.
+  Totals, sales tax, delivery and handling are never treated as line items —
+  counting a subtotal would double the whole invoice.
+- Lines marked **safety stock**, *not an order*, *stock item*, *backordered* or
+  *no charge* are detected and start unticked, so stock that isn't for that
+  house stays out of its build cost.
+- Lines are grouped into the project's existing categories (framing, roofing,
+  plumbing…) — one expense row per category per invoice, with the full itemised
+  breakdown kept in that row's notes.
+- **Nothing is saved until you press Add.** The review screen lists every line
+  with a tick box, an editable category and an editable amount, and compares
+  the counted total against the invoice's own printed total so a misread is
+  visible before it reaches your books.
+- The PDF itself is filed as a receipt on the largest expense row it produced.
+
+Category guessing is keyword-based, so it will occasionally put a line in the
+wrong trade — change it on the review screen before saving. Each house keeps
+its own rows, so Leonard's framing and Bells's framing never mix.
+
 ## Notes
 
 - **Multi-unit buildings**: the schema supports them via the `units` table. The "Add property" form creates a single default unit; for a duplex you'd add a second unit manually (UI for this comes in Phase 2).

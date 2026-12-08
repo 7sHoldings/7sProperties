@@ -4,6 +4,7 @@ import { format } from "date-fns";
 import { createClient } from "@/lib/supabase/server";
 import DeleteButton from "@/components/DeleteButton";
 import ConstructionExpensesPanel from "@/components/ConstructionExpensesPanel";
+import ConstructionInvoiceImport from "@/components/ConstructionInvoiceImport";
 import ConvertToPropertyButton from "@/components/ConvertToPropertyButton";
 import PropertyPhotoGallery from "@/components/PropertyPhotoGallery";
 import { parseDbDate } from "@/lib/dates";
@@ -179,7 +180,8 @@ export default async function ConstructionDetailPage({
       )}
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-3 mb-3">
-        <div id="add-expense" className="lg:col-span-2 scroll-mt-20">
+        <div id="add-expense" className="lg:col-span-2 scroll-mt-20 space-y-3">
+          <ConstructionInvoiceImport projectId={project.id} projectName={project.name} />
           <ConstructionExpensesPanel
             projectId={project.id}
             expenses={list}
