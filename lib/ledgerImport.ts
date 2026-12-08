@@ -299,8 +299,15 @@ export function buildLedger(rows: string[][]): LedgerImport {
   const negatives = txns.filter((r) => r.amount < 0).length;
   const drawRows = txns.filter((r) => DRAW_WORDS.test(r.cells.join(" ")));
 
+  const positives = txns.filter((r) => r.amount > 0).length;
+  const hasMixedSigns = negatives > 0 && positives > 0;
+
   let costsAreNegative: boolean;
-  if (drawRows.length > 0 && drawRows.every((r) => r.amount > 0)) {
+  if (!hasMixedSigns) {
+    // Every row has the same sign, so they are all costs — whichever sign
+    // that is. A template is filled in this way, with money in left out.
+    costsAreNegative = negatives > 0;
+  } else if (drawRows.length > 0 && drawRows.every((r) => r.amount > 0)) {
     costsAreNegative = true;
   } else if (drawRows.length > 0 && drawRows.every((r) => r.amount < 0)) {
     costsAreNegative = false;
@@ -308,19 +315,20 @@ export function buildLedger(rows: string[][]): LedgerImport {
     costsAreNegative = negatives > txns.length / 2;
   }
 
-  // When a file uses both signs, the sign is authoritative and wording is only
-  // a second opinion. Guessing from words as well would throw away real costs
-  // whose memo happens to read like a refund.
-  const positives = txns.filter((r) => r.amount > 0).length;
-  const hasMixedSigns = negatives > 0 && positives > 0;
-
+  // The sign decides, never the wording.
+  //
+  // Where every row is a cost, nothing is excluded: a supplier's progress
+  // payment is often called a "draw" ("JDA Custom Cabinets — draw"), and
+  // dropping it on that word alone silently loses a real cost. Wording only
+  // raises a flag for the review screen, where a person can see it. A loan
+  // draw that does slip in shows up as a reconciliation difference against the
+  // file's own total, which is visible before anything is saved.
   const ledgerRows: LedgerRow[] = txns.map((r, index) => {
     const spent = costsAreNegative ? -r.amount : r.amount;
     const description = get(r.cells, "description");
     const memo = get(r.cells, "memo");
     const byWording = INFLOW_WORDS.test(`${description} ${memo}`);
-    const bySign = spent < 0;
-    const isInflow = hasMixedSigns ? bySign : byWording;
+    const isInflow = hasMixedSigns && spent < 0;
     return {
       index,
       date: parseDateCell(get(r.cells, "date")),
@@ -330,7 +338,8 @@ export function buildLedger(rows: string[][]): LedgerImport {
       tag: get(r.cells, "tag"),
       amount: Math.abs(spent),
       isInflow,
-      needsReview: hasMixedSigns && byWording !== bySign,
+      // Counted as a cost, but its wording reads like money in.
+      needsReview: byWording && !isInflow,
       isTotalRow: false,
       raw: r.cells,
     };

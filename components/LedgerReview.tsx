@@ -141,7 +141,7 @@ export default function LedgerReview({ rows, projects, onChange }: Props) {
                     )}
                     {r.needsReview && !r.isInflow && (
                       <span className="text-xs px-1.5 py-0.5 rounded bg-amber-100 text-amber-800">
-                        reads like a refund — check it
+                        counted as a cost — wording reads like money in, check it
                       </span>
                     )}
                     {r.tag && <div className="text-xs text-stone-400 mt-0.5">tag: {r.tag}</div>}
