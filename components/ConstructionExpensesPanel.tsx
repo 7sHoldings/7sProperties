@@ -1,4 +1,5 @@
 "use client";
+import { isBuilderPayment } from "@/lib/construction";
 
 import { useMemo, useState } from "react";
 import { format } from "date-fns";
@@ -322,6 +323,11 @@ function ExpensesTable({
                 <td className="px-4 py-2.5">
                   <div className="flex items-center gap-1.5">
                     <span>{e.description}</span>
+                    {isBuilderPayment(e) && (
+                      <span className="text-xs px-1.5 py-0.5 rounded bg-sky-50 text-sky-800 whitespace-nowrap">
+                        Paid to builder
+                      </span>
+                    )}
                     {receiptCounts[e.id] > 0 && (
                       <FileText
                         className="w-3.5 h-3.5 text-stone-400"

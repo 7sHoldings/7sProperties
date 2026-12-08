@@ -8,6 +8,7 @@ import ConstructionInvoiceImport from "@/components/ConstructionInvoiceImport";
 import ConvertToPropertyButton from "@/components/ConvertToPropertyButton";
 import PropertyPhotoGallery from "@/components/PropertyPhotoGallery";
 import { parseDbDate } from "@/lib/dates";
+import { isBuilderPayment, splitTotals } from "@/lib/construction";
 
 const STATUS_LABEL: Record<string, string> = {
   planning: "Planning",
@@ -46,7 +47,12 @@ export default async function ConstructionDetailPage({
     .order("expense_date", { ascending: false });
 
   const list = (expenses || []) as any[];
-  const spent = list.reduce((s: number, e: any) => s + Number(e.amount), 0);
+  // Money handed to the builder funds the work; it is not what the house cost.
+  // The two are kept apart so neither double-counts the other.
+  const costRows = list.filter((e) => !isBuilderPayment(e));
+  const builderRows = list.filter((e) => isBuilderPayment(e));
+  const totals = splitTotals(list);
+  const spent = totals.cost;
   const budget = Number(project.budget) || 0;
   const remaining = budget > 0 ? budget - spent : 0;
   const pct = budget > 0 ? Math.min(100, Math.round((spent / budget) * 100)) : 0;
@@ -82,8 +88,9 @@ export default async function ConstructionDetailPage({
     coverUrl = signed?.signedUrl || null;
   }
 
-  // Spend by category
-  const byCategory = list.reduce<Record<string, number>>((acc, e: any) => {
+  // Spend by category — build costs only; a payment to the builder is not a
+  // trade and would distort the breakdown.
+  const byCategory = costRows.reduce<Record<string, number>>((acc, e: any) => {
     const k = e.category || "other";
     acc[k] = (acc[k] || 0) + Number(e.amount);
     return acc;
@@ -151,14 +158,74 @@ export default async function ConstructionDetailPage({
 
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-5">
         <Stat label="Budget" value={budget > 0 ? `$${budget.toLocaleString()}` : "—"} />
-        <Stat label="Spent" value={`$${spent.toLocaleString()}`} />
+        <Stat label="Build cost" value={`$${spent.toLocaleString()}`} />
         <Stat
           label="Remaining"
           value={budget > 0 ? `$${remaining.toLocaleString()}` : "—"}
           tone={budget > 0 && remaining < 0 ? "rose" : undefined}
         />
-        <Stat label="Expenses" value={String(list.length)} />
+        <Stat label="Cost entries" value={String(costRows.length)} />
       </div>
+
+      {builderRows.length > 0 && (
+        <div className="bg-white border border-stone-200 rounded-xl p-4 mb-5">
+          <h2 className="font-medium mb-3">Builder account</h2>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <div className="text-xs text-stone-500 mb-0.5">Paid to builder</div>
+              <div className="text-lg font-medium">
+                ${totals.paidToBuilder.toLocaleString()}
+              </div>
+              <div className="text-xs text-stone-500">
+                {builderRows.length} payment{builderRows.length === 1 ? "" : "s"}
+              </div>
+            </div>
+            <div>
+              <div className="text-xs text-stone-500 mb-0.5">Build cost</div>
+              <div className="text-lg font-medium">${totals.cost.toLocaleString()}</div>
+              <div className="text-xs text-stone-500">what the house cost</div>
+            </div>
+            <div>
+              <div className="text-xs text-stone-500 mb-0.5">
+                {totals.balance >= 0 ? "Builder still holds" : "Still owed to builder"}
+              </div>
+              <div
+                className={`text-lg font-medium ${
+                  totals.balance >= 0 ? "text-emerald-700" : "text-amber-700"
+                }`}
+              >
+                ${Math.abs(totals.balance).toLocaleString()}
+              </div>
+              <div className="text-xs text-stone-500">
+                {totals.balance >= 0
+                  ? "paid ahead of spend"
+                  : "spent beyond what you have paid"}
+              </div>
+            </div>
+          </div>
+
+          <ul className="text-sm divide-y divide-stone-100 mt-3 border-t border-stone-100">
+            {builderRows.map((e: any) => (
+              <li key={e.id} className="flex justify-between py-2">
+                <div>
+                  <div>{e.description}</div>
+                  <div className="text-xs text-stone-500">
+                    {format(parseDbDate(e.expense_date), "MMM d, yyyy")}
+                  </div>
+                </div>
+                <span>${Number(e.amount).toLocaleString()}</span>
+              </li>
+            ))}
+          </ul>
+          <p className="text-xs text-stone-500 mt-2">
+            These are edited in the list below, where they carry a{" "}
+            <span className="px-1.5 py-0.5 rounded bg-sky-50 text-sky-800">
+              Paid to builder
+            </span>{" "}
+            tag. They are kept out of the build cost and the category breakdown.
+          </p>
+        </div>
+      )}
 
       {budget > 0 && (
         <div className="bg-white border border-stone-200 rounded-xl p-4 mb-5">

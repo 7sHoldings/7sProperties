@@ -15,6 +15,7 @@ import {
 import { Input, Select, Textarea } from "@/components/ui/FormField";
 import Button from "@/components/ui/Button";
 import Drawer from "@/components/ui/Drawer";
+import { entryTypeOf } from "@/lib/construction";
 import PendingFilesInput from "@/components/PendingFilesInput";
 import DocumentUpload from "@/components/DocumentUpload";
 import { uploadPendingFiles } from "@/lib/uploadPending";
@@ -83,6 +84,7 @@ type Props = {
 function emptyDefaults(projectId: string): ConstructionExpenseValues {
   return {
     project_id: projectId,
+    entry_type: "cost",
     expense_date: format(new Date(), "yyyy-MM-dd"),
     amount: undefined,
     category: "materials",
@@ -130,6 +132,7 @@ export default function ConstructionExpenseForm({
       mode === "edit" && initial
         ? {
             project_id: projectId,
+            entry_type: entryTypeOf(initial),
             expense_date: initial.expense_date,
             amount: initial.amount,
             category: initialIsCustom ? CUSTOM_SENTINEL : initial.category,
@@ -162,6 +165,7 @@ export default function ConstructionExpenseForm({
   }, [open, mode, initial, projectId, reset]);
 
   const selectedCategory = watch("category");
+  const entryType = watch("entry_type");
   const { ref: amountRegisterRef, ...amountRegister } = register("amount");
 
   async function onSubmit(values: ConstructionExpenseInput) {
@@ -194,6 +198,7 @@ export default function ConstructionExpenseForm({
     }
 
     const payload = {
+      entry_type: values.entry_type,
       expense_date: values.expense_date,
       amount: values.amount,
       category: finalCategory,
@@ -282,7 +287,23 @@ export default function ConstructionExpenseForm({
     >
       <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col h-full" noValidate>
         <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4">
-          <div>
+          <Select
+            label="Entry type"
+            required
+            options={[
+              { value: "cost", label: "Build cost — materials, labour, permits" },
+              { value: "builder_payment", label: "Paid to builder — advance or draw" },
+            ]}
+            hint={
+              entryType === "builder_payment"
+                ? "Kept out of the build cost. It funds the work the builder then spends, so counting it as cost as well would double it."
+                : "Counts toward what this house cost."
+            }
+            error={errors.entry_type?.message}
+            {...register("entry_type")}
+          />
+
+          <div className={entryType === "builder_payment" ? "hidden" : undefined}>
             <div className="text-xs font-medium text-stone-600 mb-1.5">Quick category</div>
             <div className="flex flex-wrap gap-1.5">
               {QUICK_CHIPS.map((chip) => {

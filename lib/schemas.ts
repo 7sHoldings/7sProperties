@@ -312,6 +312,11 @@ export type ConstructionProjectInput = z.output<typeof constructionProjectSchema
 
 export const constructionExpenseSchema = z.object({
   project_id: z.string().min(1, "Select a project"),
+  // A build cost, or money handed to the builder to fund the work.
+  entry_type: z.preprocess(
+    (v) => (v === "" || v === null || v === undefined ? "cost" : v),
+    z.enum(["cost", "builder_payment"])
+  ),
   expense_date: z.string().min(1, "Date is required"),
   amount: z.preprocess(
     (v) => (v === "" || v === null || v === undefined ? undefined : Number(v)),

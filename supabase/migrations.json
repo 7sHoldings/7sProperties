@@ -81,6 +81,9 @@
     },
     {
       "file": "v15-prorated-period.sql"
+    },
+    {
+      "file": "v16-construction-entry-type.sql"
     }
   ]
 }
