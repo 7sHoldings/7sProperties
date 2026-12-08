@@ -8,3 +8,6 @@ node_modules/
 *.tsbuildinfo
 next-env.d.ts
 .claude/
+
+# Transpiled copy of lib/ used to test the import parser outside Next.
+.harness/
