@@ -115,12 +115,25 @@ export default function ConstructionInvoiceImport({ projectId, projectName }: Pr
       categoryRule,
       `- Tag: which house the cost belongs to — ${tagExamples
         .map((t) => `"${t}"`)
-        .join(", ")}${other ? `, or ${shared} if it covers both` : ""}.`,
+        .join(", ")}${other ? `, or ${shared} when it genuinely covers both` : ""}.`,
+      ...(other
+        ? [
+            "- Read the memo, not just the tag, when deciding the house. A report may tag every row to both houses while the memo says which one it was for — \"505 exterior\", \"interior paint 503\", \"503 trim out\". The memo wins.",
+            "- If the same supplier, memo and amount appears twice on the same date, that is normally one charge per house. Tag both: splitting it evenly gives the same answer, and it avoids inventing which house got which.",
+          ]
+        : []),
       "- Amount: costs as negative numbers, e.g. -4250.00",
       "- Do NOT include loan draws, deposits, transfers in, or refunds. Only money spent on the build.",
+      "- Do NOT include advances or progress payments made TO the builder. Those fund the work; the builder's own spending is the cost, and counting both would double it. A supplier's progress payment (\"JDA Cabinets — draw\") IS a cost and should be included.",
       "- Keep the final TOTAL OUTFLOWS row and set it to the total of every row you added, so the upload can check nothing was missed.",
       "- Do not guess. If a figure is unreadable, or you can't tell which house a cost belongs to, leave that row out and list it at the end of your reply so I can tell you.",
       "",
+      ...(other
+        ? [
+            "If the document covers more than one house, give me one CSV per house: put each house's own charges in its file at the full amount, and halve every shared charge between them, to the cent, so the files add back to the document's total exactly.",
+            "",
+          ]
+        : []),
       "Return it as a CSV file I can download.",
     ].join("\n");
   }, [tagExamples, knownCategories]);
