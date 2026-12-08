@@ -1,9 +1,10 @@
 // Accounting export → build costs.
 //
-// For a CSV or Excel export (QuickBooks and friends) nothing has to be
-// guessed: the file already carries the date, the category and the tag saying
-// which house a cost belongs to. This module reads those columns as they are.
-// Guessing is only for PDFs, where the structure is lost — see invoiceParser.
+// Uploads are the app's own build-cost template, so nothing has to be guessed:
+// the file already carries the date, the category and the tag saying which
+// house a cost belongs to. This module reads those columns as they are.
+// Documents in any other shape are turned into the template before upload,
+// which keeps structural guesswork out of the owner's build costs entirely.
 //
 // Two things here protect the figures:
 //   • money coming IN (construction-loan draws, supplier refunds) is never
@@ -41,6 +42,45 @@ export type LedgerImport = {
 };
 
 export type ColumnRole = "date" | "num" | "description" | "memo" | "category" | "tag" | "amount";
+
+/**
+ * The one shape this app accepts for an upload.
+ *
+ * Only the template is allowed in, deliberately: a file whose columns are
+ * known cannot be misread, whereas accepting arbitrary exports means guessing
+ * at structure, and a guess that goes wrong lands in the owner's build costs.
+ */
+export const TEMPLATE_HEADERS = [
+  "Date",
+  "Num",
+  "Description",
+  "Memo",
+  "Category",
+  "Tag",
+  "Amount",
+] as const;
+
+export type TemplateCheck =
+  | { ok: true }
+  | { ok: false; missing: string[]; unexpected: string[]; found: string[] };
+
+/**
+ * Is this the build-cost template? Column order and letter case don't matter,
+ * and trailing blank columns are ignored, but the seven names must all be
+ * there and nothing else may be.
+ */
+export function validateTemplate(headers: string[]): TemplateCheck {
+  const found = headers.map((h) => h.trim()).filter((h) => h.length > 0);
+  const normalise = (s: string) => s.trim().toLowerCase();
+  const expected = TEMPLATE_HEADERS.map(normalise);
+  const actual = found.map(normalise);
+
+  const missing = TEMPLATE_HEADERS.filter((h) => !actual.includes(normalise(h)));
+  const unexpected = found.filter((h) => !expected.includes(normalise(h)));
+
+  if (missing.length === 0 && unexpected.length === 0) return { ok: true };
+  return { ok: false, missing, unexpected, found };
+}
 
 // ---------------------------------------------------------------------------
 // Delimited text
@@ -146,6 +186,11 @@ export function detectColumns(rows: string[][]): {
 // ---------------------------------------------------------------------------
 // Values
 // ---------------------------------------------------------------------------
+
+/** Money is kept to whole cents everywhere it is summed or split. */
+export function round2(n: number): number {
+  return Math.round(n * 100) / 100;
+}
 
 export function parseAmountCell(value: string): number | null {
   if (value === null || value === undefined) return null;

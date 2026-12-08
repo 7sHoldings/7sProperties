@@ -1,29 +1,30 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { extractPdfText } from "@/lib/pdfText";
-import { parseInvoiceText } from "@/lib/invoiceParser";
-import { buildLedger, parseCsvLedger } from "@/lib/ledgerImport";
+import {
+  buildLedger,
+  detectColumns,
+  parseDelimited,
+  validateTemplate,
+  TEMPLATE_HEADERS,
+} from "@/lib/ledgerImport";
 
-// pdf.js and exceljs need Node APIs, not the edge runtime.
+// exceljs needs Node APIs, not the edge runtime.
 export const runtime = "nodejs";
-// A long materials list can take a few seconds to read.
 export const maxDuration = 60;
 
 const MAX_BYTES = 10 * 1024 * 1024; // 10 MB, same as document uploads
 
-type Kind = "ledger" | "invoice";
-
 /**
- * Read a supplier invoice or an accounting export and return the build costs
- * in it.
+ * Read a filled build-cost template and return the costs in it.
  *
- * CSV and Excel are read as a ledger: those files already carry the date,
- * category and tag, so nothing is guessed. A PDF has that structure baked into
- * ink, so it goes through the heuristic invoice parser instead.
+ * Only the app's own template is accepted. Any other file — a supplier PDF, a
+ * raw accounting export, somebody else's spreadsheet — is refused, because
+ * reading an unknown layout means inferring which column is which, and an
+ * inference that goes wrong is a wrong build cost. The structure is settled
+ * before the file arrives, so there is nothing left to guess.
  *
- * Either way this only reads — nothing is written to the database here. The
- * client shows the result for review and the user decides what is recorded,
- * because a misread build cost is worse than one typed in by hand.
+ * This endpoint only reads. The client shows the result for review and the
+ * user decides what is recorded.
  */
 export async function POST(req: NextRequest) {
   const supabase = await createClient();
@@ -54,11 +55,8 @@ export async function POST(req: NextRequest) {
   }
 
   const name = (file.name || "").toLowerCase();
-  const isPdf = file.type === "application/pdf" || name.endsWith(".pdf");
   const isExcel =
-    name.endsWith(".xlsx") ||
-    name.endsWith(".xlsm") ||
-    file.type.includes("spreadsheetml");
+    name.endsWith(".xlsx") || name.endsWith(".xlsm") || file.type.includes("spreadsheetml");
   const isText =
     name.endsWith(".csv") ||
     name.endsWith(".tsv") ||
@@ -66,81 +64,84 @@ export async function POST(req: NextRequest) {
     file.type === "text/csv" ||
     file.type === "text/plain";
 
-  if (!isPdf && !isExcel && !isText) {
+  if (name.endsWith(".pdf") || file.type === "application/pdf") {
     return NextResponse.json(
-      { error: "Upload a CSV, Excel or PDF file" },
+      {
+        error:
+          "PDFs aren't uploaded here. Give the PDF to Claude together with the blank template, ask it to fill the template in, then upload the filled CSV.",
+      },
+      { status: 415 }
+    );
+  }
+  if (!isExcel && !isText) {
+    return NextResponse.json(
+      { error: "Upload the filled build-cost template — a CSV or Excel file." },
       { status: 415 }
     );
   }
 
   try {
-    if (isText) {
-      const text = await file.text();
-      const ledger = parseCsvLedger(text);
-      if (ledger.rows.length === 0) {
-        return NextResponse.json(
-          {
-            error:
-              "No transactions were found. The file needs a header row with an Amount column (Date, Description, Category and Tag are used when present).",
-          },
-          { status: 422 }
-        );
-      }
-      return NextResponse.json({ kind: "ledger" as Kind, ...ledger, fileName: file.name });
+    const grid = isExcel ? await excelToGrid(file) : parseDelimited(await file.text());
+    if (grid === null) {
+      return NextResponse.json({ error: "That workbook has no sheets" }, { status: 422 });
     }
 
-    if (isExcel) {
-      const ExcelJS = (await import("exceljs")).default;
-      const workbook = new ExcelJS.Workbook();
-      await workbook.xlsx.load(await file.arrayBuffer());
-      const sheet = workbook.worksheets[0];
-      if (!sheet) {
-        return NextResponse.json({ error: "That workbook has no sheets" }, { status: 422 });
-      }
-      const grid: string[][] = [];
-      sheet.eachRow({ includeEmpty: false }, (row) => {
-        const cells: string[] = [];
-        // row.values is 1-based with a leading hole.
-        const values = Array.isArray(row.values) ? row.values.slice(1) : [];
-        for (const v of values as any[]) {
-          cells.push(cellToString(v));
-        }
-        grid.push(cells);
-      });
-      const ledger = buildLedger(grid);
-      if (ledger.rows.length === 0) {
-        return NextResponse.json(
-          {
-            error:
-              "No transactions were found on the first sheet. It needs a header row with an Amount column.",
-          },
-          { status: 422 }
-        );
-      }
-      return NextResponse.json({ kind: "ledger" as Kind, ...ledger, fileName: file.name });
-    }
-
-    // PDF
-    const bytes = new Uint8Array(await file.arrayBuffer());
-    const { text, pages, likelyScanned } = await extractPdfText(bytes);
-    if (likelyScanned) {
+    // The file must be this app's template, not merely spreadsheet-shaped.
+    const { headers, headerIndex } = detectColumns(grid);
+    if (headerIndex === -1) {
       return NextResponse.json(
         {
-          error:
-            "This PDF is a scan — there is no text in it to read. Export the same report as CSV or Excel and upload that instead; the figures will be exact.",
+          error: `No header row was found. Use the blank template — its columns are ${TEMPLATE_HEADERS.join(", ")}.`,
         },
         { status: 422 }
       );
     }
-    const invoice = parseInvoiceText(text);
-    return NextResponse.json({ kind: "invoice" as Kind, ...invoice, pages, fileName: file.name });
+
+    const check = validateTemplate(headers);
+    if (!check.ok) {
+      const problems: string[] = [];
+      if (check.missing.length) problems.push(`missing ${check.missing.join(", ")}`);
+      if (check.unexpected.length) problems.push(`unexpected ${check.unexpected.join(", ")}`);
+      return NextResponse.json(
+        {
+          error: `This isn't the build-cost template (${problems.join("; ")}). Download the blank template and fill that in — the columns must be exactly ${TEMPLATE_HEADERS.join(", ")}.`,
+        },
+        { status: 422 }
+      );
+    }
+
+    const ledger = buildLedger(grid);
+    if (ledger.rows.length === 0) {
+      return NextResponse.json(
+        { error: "The template has the right columns but no transactions in it." },
+        { status: 422 }
+      );
+    }
+
+    return NextResponse.json({ kind: "ledger", ...ledger, fileName: file.name });
   } catch (err: any) {
-    console.error("[parse-invoice] failed", err);
+    console.error("[import-template] failed", err);
     return NextResponse.json(
       { error: "That file could not be read. It may be password-protected or damaged." },
       { status: 422 }
     );
   }
+}
+
+async function excelToGrid(file: File): Promise<string[][] | null> {
+  const ExcelJS = (await import("exceljs")).default;
+  const workbook = new ExcelJS.Workbook();
+  await workbook.xlsx.load(await file.arrayBuffer());
+  const sheet = workbook.worksheets[0];
+  if (!sheet) return null;
+
+  const grid: string[][] = [];
+  sheet.eachRow({ includeEmpty: false }, (row) => {
+    // row.values is 1-based with a leading hole.
+    const values = Array.isArray(row.values) ? row.values.slice(1) : [];
+    grid.push((values as any[]).map(cellToString));
+  });
+  return grid;
 }
 
 /** Excel cells can be text, numbers, dates, formulas or rich text. */

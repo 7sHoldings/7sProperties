@@ -189,53 +189,38 @@ npm run migrate         # apply
 A brand-new Supabase project still needs the private `documents` storage bucket
 created by hand (Storage → New bucket) — that isn't a SQL migration.
 
-## Importing build costs (CSV, Excel or PDF)
+## Importing build costs
 
-On a construction project (Construction → a build → **Import build costs**) you
-can upload an accounting export or a supplier invoice and have its costs read
-into the project's expenses.
+On a construction project (Construction → a build → **Import build costs**)
+there is a three-step flow:
 
-**CSV or Excel is the accurate path.** An export (QuickBooks and similar)
-already carries its own Date, Category and Tag columns, so nothing is guessed:
+1. **Download the blank template** — a CSV whose columns are `Date, Num,
+   Description, Memo, Category, Tag, Amount`, seeded with that owner's own
+   builds as example tags.
+2. **Have Claude fill it in** from whatever the document actually is — a
+   scanned builder's PDF, a supplier invoice, an accounting export. The screen
+   carries a ready-made prompt to copy, with the owner's house tags in it.
+3. **Upload the filled template.**
 
-- Columns are found by header name, below any report preamble rows.
-- Your **Category** is used verbatim — no keyword guessing.
-- The **Tag** routes each cost to the right build. A tag naming two houses
-  ("503 and 505 W Spruce") offers an even split, with the rounding remainder
-  given to the first build so the parts add back to the cent.
-- **Money coming in is never a build cost.** Construction-loan draws and
-  supplier refunds are detected and excluded. The sign convention is worked out
-  from the file itself, anchored on the draws, and printed BALANCE / TOTAL rows
-  are never read as transactions.
-- The file's own stated outflow total is compared against what is being
-  imported, so a mismatch is visible before anything is saved.
+**Only the template is accepted.** A file with different, missing, extra or
+renamed columns is refused, naming exactly what is wrong. Column order and
+letter case don't matter. Nothing else — PDFs included — is read by the app,
+because inferring the structure of an unknown document is how a wrong figure
+reaches the owner's build costs. The structure is settled before upload.
 
-**PDFs** are read too, but only when they contain real text; the structure has
-to be inferred, so categories are guessed from keywords. A scanned invoice is
-rejected with a message telling you to export CSV instead.
+What the importer does with a valid template:
 
-- The PDF is read server-side (`/api/construction/parse-invoice`) with pdf.js;
-  text-based PDFs only, up to 10 MB. A scanned photo of an invoice is rejected
-  with a clear message rather than silently returning nothing.
-- `lib/invoiceParser.ts` finds the priced lines. It recognises a line by the
-  money on it, not by column positions, so it copes with differing layouts.
-  Totals, sales tax, delivery and handling are never treated as line items —
-  counting a subtotal would double the whole invoice.
-- Lines marked **safety stock**, *not an order*, *stock item*, *backordered* or
-  *no charge* are detected and start unticked, so stock that isn't for that
-  house stays out of its build cost.
-- Lines are grouped into the project's existing categories (framing, roofing,
-  plumbing…) — one expense row per category per invoice, with the full itemised
-  breakdown kept in that row's notes.
-- **Nothing is saved until you press Add.** The review screen lists every line
-  with a tick box, an editable category and an editable amount, and compares
-  the counted total against the invoice's own printed total so a misread is
-  visible before it reaches your books.
-- The PDF itself is filed as a receipt on the largest expense row it produced.
-
-Category guessing is keyword-based, so it will occasionally put a line in the
-wrong trade — change it on the review screen before saving. Each house keeps
-its own rows, so Leonard's framing and Bells's framing never mix.
+- **Your Category is used verbatim** — no keyword guessing.
+- **The Tag routes each cost to the right build.** A tag naming two houses
+  ("503 W Spruce St and 505 W Spruce St") offers an even split, with the
+  rounding remainder on the first build so the shares add back to the cent.
+- **Money coming in is never a build cost.** Loan draws and refunds are
+  excluded, the sign convention is derived from the file (anchored on the
+  draws), and printed BALANCE / TOTAL rows are never read as transactions.
+- **The template's own TOTAL OUTFLOWS row is reconciled** against what was
+  read, so a transcription slip shows as a difference before anything saves.
+- **Nothing saves until Add is pressed.** Every row has a tick box, an
+  editable category, an editable amount and a per-row choice of which build.
 
 ## Notes
 
