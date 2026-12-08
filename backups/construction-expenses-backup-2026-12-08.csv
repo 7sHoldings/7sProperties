@@ -1,0 +1,116 @@
+Project,Date,Description,Category,Vendor,Amount,Counts as,Source,Id
+"Miami",2026-08-03,"Lawn Cleaning and debris","lawn_cleaning_and_debris","CITY of MIAMI OK",182.50,cost,entered by hand,f3565e78-b0ce-45f7-9708-c034183e5ad1
+"Leonard",2026-08-03,"Covered patio plan","framing","Laura Daniel",150.00,cost,entered by hand,beeeee53-5f91-4faa-b40e-a3b01fde2b9e
+"Whitewright - 1",2026-08-03,"Design Whiteright property","design","Laura Daniel",946.80,cost,entered by hand,dbcb67fe-e36f-4a54-bbf1-4c56339b125a
+"Whitewright - 2",2026-08-03,"505 W SPurce house","design","Laura Daniel",555.40,cost,entered by hand,98d9e634-e78c-4eef-a543-7b52d0139a6c
+"Leonard",2026-01-01,"paid by elyas","bank_interest","Cadence bank ",705.00,cost,entered by hand,1c4845dc-a13d-46cc-9267-515dfdae7b49
+"Leonard",2026-01-01,"lot cost","land","",40000.00,cost,entered by hand,3f11ab4c-6768-453e-8f24-7e57a555258e
+"Leonard",2026-01-15,"lost money","scammed","",52868.00,cost,entered by hand,551bbd67-6d0c-4565-8f48-d10d6f208bd7
+"Leonard",2026-08-03,"Leonard - Laura Daniel - design build plan","design","",1319.00,cost,entered by hand,61124b2f-dcc4-4d1e-a710-80ca4bcfe7eb
+"Leonard",2026-01-01,"builder scammed","scammed","",1378.04,cost,entered by hand,a7053b6c-2aca-44de-8f3a-c74ff134af3c
+"Whitewright - 1",2026-08-11,"City utility","city_of_whiteright","",49.33,cost,entered by hand,3464d222-74c0-41b8-a2f8-a68f6821d8f8
+"Bells",2026-09-30,"Land","land","",30851.00,cost,entered by hand,52d5bc3a-0e2d-4d91-808d-6994fcf1063c
+"Bells",2026-10-20,"Engineer plan","planner","",650.00,cost,entered by hand,622b7436-4c6d-4851-acef-32dc6d042e4d
+"Bells",2026-10-20,"Designer","planner","",75.00,cost,entered by hand,b157fc2d-1c25-42e2-9e63-c9503f60a09b
+"Bells",2026-11-02,"Plan laura","land","",75.00,cost,entered by hand,b81bc805-4f6f-4eea-9584-2d9ca96e0731
+"Whitewright - 1",2026-07-26,"1st advance payment","builder_advance_payment","",40000.00,builder_payment,entered by hand,13d3799e-f659-48aa-8614-d813bb36ad84
+"Whitewright - 2",2026-07-26,"1st advance payment","builder_advance_payment","",40000.00,builder_payment,entered by hand,9b025ed9-f76d-4d99-ac8b-a222eda181b9
+"Whitewright - 1",2026-09-01,"Builder Advance","builder_advance","",60000.00,builder_payment,entered by hand,beeba9a1-3bde-4e68-a7ce-3d671c1d3953
+"Whitewright - 1",2026-09-11,"Builder","advance_payment","",50000.00,builder_payment,entered by hand,07deb39b-e3bb-4381-a8b7-846d96c888ac
+"Whitewright - 2",2026-08-24,"2 transactions — Framing Labor","Framing Labor","",11803.00,cost,builder report import,d61352b1-233d-450c-a28d-250801a35184
+"Whitewright - 2",2026-09-11,"2 transactions — Sheetrock","Sheetrock","",6775.34,cost,builder report import,d8ff7140-6ef3-4826-a89f-5240c695be46
+"Whitewright - 2",2026-05-12,"Sewer/water taps","Misc.","",12000.00,cost,entered by hand,23817c4e-9327-46b2-9238-1d46569a16a6
+"Whitewright - 2",2026-11-25,"19 transactions — Misc.","Misc.","",5086.09,cost,builder report import,f705cf03-512f-406f-a009-123abea6df34
+"Whitewright - 2",2026-07-13,"2 transactions — Dirtwork","Dirtwork","",1787.50,cost,builder report import,73c1dffb-b4fc-40f0-9820-964343593bc7
+"Whitewright - 2",2026-07-19,"6 transactions — Foundation","Foundation","",20770.76,cost,builder report import,e65444b9-c0ff-457c-9fb3-646269be934c
+"Whitewright - 2",2026-07-08,"2 transactions — Insurance (Business)","Insurance (Business)","",751.00,cost,builder report import,0235991a-c575-4e9c-bb41-6c242b4e2eef
+"Whitewright - 2",2026-10-22,"3 transactions — Plumbing","Plumbing","",13768.68,cost,builder report import,9e410692-a484-4f55-867a-8f579957761a
+"Whitewright - 2",2026-09-22,"14 transactions — Building Materials","Building Materials","",24460.96,cost,builder report import,d35b0c5f-eba8-4ee4-8be5-98115d7d5d06
+"Whitewright - 2",2026-08-18,"4 transactions — Windows","Windows","",3026.66,cost,builder report import,1d8de9f3-d9a0-417d-9bcc-d8d053f755e6
+"Whitewright - 2",2026-08-17,"3 transactions — Roof","Roof","",7225.33,cost,builder report import,9e0abf5a-a035-4605-95fe-375ab4ec8246
+"Whitewright - 2",2026-10-13,"8 transactions — Doors And Trim","Doors And Trim","",3056.74,cost,builder report import,ff2bcf7f-eb80-4454-ba68-fff4c8547994
+"Whitewright - 2",2026-10-29,"2 transactions — HVAC","HVAC","",11000.00,cost,builder report import,1a409571-6765-413e-a967-5fdb18b7b719
+"Whitewright - 2",2026-09-11,"6 transactions — Brickwork","Brickwork","",14380.58,cost,builder report import,415d9fd5-07c9-460e-9daf-68cb9cde4e4f
+"Whitewright - 2",2026-09-30,"2 transactions — Cabinets","Cabinets","",12332.00,cost,builder report import,6ee515d5-9dad-4134-8382-7b9ed79c8b09
+"Whitewright - 2",2026-09-02,"2 transactions — Insulation","Insulation","",6305.00,cost,builder report import,f405cab7-1e89-491a-b8fa-80c91c9604cf
+"Whitewright - 2",2026-11-18,"3 transactions — Electrical","Electrical","",11880.00,cost,builder report import,3b0d2595-b921-417c-b607-3038d2216cc4
+"Whitewright - 2",2026-10-16,"3 transactions — Tile","Tile","",5237.81,cost,builder report import,81bb9668-7598-4c26-9987-2c76510fb75a
+"Whitewright - 2",2026-09-09,"1 transaction — Appliances","Appliances","",3726.52,cost,builder report import,08aca6e8-dc8a-4650-a3c7-aed2254125f1
+"Whitewright - 2",2026-11-19,"5 transactions — Paint","Paint","",13000.00,cost,builder report import,896ab6e2-4bb0-47d5-9176-bea9f5b11e96
+"Whitewright - 2",2026-11-03,"2 transactions — GC Fee","GC Fee","",17500.00,cost,builder report import,9c082564-77fa-4785-b994-0793972e230b
+"Whitewright - 2",2026-09-22,"1 transaction — Trim Labor","Trim Labor","",2900.00,cost,builder report import,f59e35c7-6f4a-46b2-90c6-d7dc576c7cb5
+"Whitewright - 2",2026-09-24,"1 transaction — Gutters","Gutters","",1452.50,cost,builder report import,0a98f65c-f8f6-41bd-83d1-42525b045b54
+"Whitewright - 2",2026-09-29,"1 transaction — Shower Glass","Shower Glass","",950.00,cost,builder report import,4ad84006-bef3-45d4-8222-55230aef7864
+"Whitewright - 2",2026-10-01,"1 transaction — Garage Doors","Garage Doors","",2439.00,cost,builder report import,a01e7cee-ad6f-4cbd-8ee9-c60c3ae6e2a9
+"Whitewright - 2",2026-10-05,"1 transaction — Counter Tops","Counter Tops","",4980.00,cost,builder report import,bd86ac41-1cae-49d6-a2cd-ddb0879e45fc
+"Whitewright - 2",2026-10-09,"2 transactions — Plumbing Fixtures","Plumbing Fixtures","",2207.08,cost,builder report import,5fd53cd7-ef25-4a34-b20f-b7472f16f2aa
+"Whitewright - 2",2026-11-10,"2 transactions — Trash","Trash","",725.00,cost,builder report import,aa203bbd-f6c3-47f4-aed3-7bb7972bada4
+"Whitewright - 2",2026-10-20,"2 transactions — Flatwork","Flatwork","",5543.95,cost,builder report import,2786cb1f-760f-47f7-9aff-fa62a36963d1
+"Whitewright - 2",2026-10-16,"1 transaction — Vinyl Flooring","Vinyl Flooring","",3075.00,cost,builder report import,cc5da8e4-2518-4766-bb05-ee471f1567ec
+"Whitewright - 2",2026-10-20,"1 transaction — Light Fixtures","Light Fixtures","",86.57,cost,builder report import,70429692-7fd9-4295-91c1-d010d5335469
+"Whitewright - 2",2026-11-10,"1 transaction — Fence","Fence","",3892.00,cost,builder report import,296f427f-c2b5-4aa5-971e-aee3acb6d62f
+"Whitewright - 2",2026-11-11,"1 transaction — Landscaping","Landscaping","",6500.00,cost,builder report import,8611258e-f580-42e6-9c6b-99ad7add9d1e
+"Whitewright - 1",2026-05-29,"Build permit","Permits","",1112.12,cost,entered by hand,0ff0dcc8-960b-40ec-966b-c80f47b6f691
+"Whitewright - 1",2026-05-12,"Utility","Permits","Build permit paid from gas station profit",200.00,cost,entered by hand,f474a589-7d25-4f02-97c3-2765a770b002
+"Whitewright - 2",2026-05-12,"Utility Permit","Misc.","Utility permit paid from gas station profit",200.00,cost,entered by hand,139a9a32-7006-406d-95bd-7a96cb9d83b5
+"Whitewright - 2",2026-05-12,"Build permit  paid from gas station profit","Building Materials","Build permit paid from gas station profit",1112.12,cost,entered by hand,be40074c-25b7-4272-87ff-6b78789781e8
+"Whitewright - 1",2026-05-12,"Water/Sewer Taps","Permits","Water/Sewer Taps permit paid from gas station profit",12000.00,cost,entered by hand,f4f4e75c-c54b-4fe0-b88d-188964c994b8
+"Leonard",2026-06-07,"Interest","Misc.","Cadence bank ",1200.00,cost,entered by hand,ae9c78dc-3556-43b0-a0b8-05d9d60e8f78
+"Whitewright - 1",2026-08-08,"Tree cutting","Landscaping","",2500.00,cost,entered by hand,036a69c8-a4ab-4dab-b174-75af28d04ef5
+"Whitewright - 2",2026-08-09,"Tree cutting","Landscaping","",2500.00,cost,entered by hand,80b8e7e9-3981-40b3-acc4-13ded5b8a676
+"Whitewright - 1",2026-08-12,"Unknown Transcation","Misc.","",49.33,cost,entered by hand,a8d2d8e9-d27d-4bbf-b115-81ffb5d5c967
+"Leonard",2026-01-01,"city fine","Landscaping","",395.00,cost,entered by hand,f3135595-a85c-4a7f-a22d-fd94dbbbf27b
+"Leonard",2026-01-01,"Bank Fee","Misc.","",36.00,cost,entered by hand,037e59c5-98d1-48b7-8ca4-db2fbe8407c2
+"Whitewright - 1",2026-09-15,"tiles","Building Materials","floor and decor",1458.00,cost,entered by hand,c37184b0-4048-4edc-bc19-107cca2c9af6
+"Whitewright - 2",2026-09-15,"tiles","Building Materials","floor and decor",1458.00,cost,entered by hand,d2d323d4-11a8-4aa0-8331-ba08e79adc15
+"Whitewright - 1",2026-09-30,"Home depote","Building Materials","",1122.00,cost,entered by hand,31b08525-ae33-414e-89d4-35e872c42f12
+"Whitewright - 2",2026-09-30,"Home depote","Building Materials","",1122.00,cost,entered by hand,834f6449-51cb-4007-ac7a-fcf26b5fd647
+"Bells",2026-09-30,"Planner","Permits","",1390.80,cost,entered by hand,342fea4e-fb94-4e42-9a6e-dfa32429a0e9
+"Bells",2026-10-26,"City Builder permit","Permits","",1151.00,cost,entered by hand,5332feb1-93e6-4968-a4c6-5dd436d56426
+"Bells",2026-10-26,"Tree cutting","Landscaping","",1500.00,cost,entered by hand,1bc205b9-1429-4ca3-abd1-70df577b10df
+"Bells",2026-11-02,"Tree guy","Misc.","",150.00,cost,entered by hand,129605ab-ef5a-493b-b76d-286f9527551c
+"Bells",2026-11-02,"Tree guy","Misc.","",250.00,cost,entered by hand,0efcf5cc-d5ab-4a4e-b3fd-12a22dea2041
+"Bells",2026-11-02,"Tree guy","Misc.","",50.00,cost,entered by hand,e661ca2b-3084-407b-a6b9-5002762ccdbc
+"Bells",2026-11-02,"Tree","Building Materials","",200.00,cost,entered by hand,e23efb23-e656-43cf-a80c-3f43c7678077
+"Bells",2026-11-02,"Tree guy","Building Materials","",300.00,cost,entered by hand,e118e1e8-1a37-4ead-9b6c-53082029c021
+"Bells",2026-11-02,"Poor boys rental","Misc.","",221.49,cost,entered by hand,47a06f70-ca02-4068-a1ce-8c9c87b9d95e
+"Bells",2026-10-27,"Lowes","Building Materials","",35.96,cost,entered by hand,a5f645ab-a429-4fe4-9dd3-f095b47b1f24
+"Bells",2026-10-26,"Lowes","Building Materials","",93.56,cost,entered by hand,3d1a7622-5fa7-4273-85e8-5b7d22efb814
+"Bells",2026-10-26,"Lowes","Building Materials","",123.48,cost,entered by hand,e28e86d8-587e-4445-99a6-a4ada517a3d0
+"Bells",2026-11-02,"Mathew skaggs","Foundation","",650.00,cost,entered by hand,809325c0-cb87-461d-92b4-44810ffb61b5
+"Whitewright - 1",2026-10-14,"City of Whitewright","Building Materials","",76.00,cost,entered by hand,7b536384-f674-4fd9-ad05-4042bd6a1432
+"Whitewright - 2",2026-10-13,"Whitewright","Misc.","",87.77,cost,entered by hand,b00f50b8-6766-4ead-9163-45dced1b9dcd
+"Whitewright - 2",2026-09-08,"Builder Advance","Misc.","Build permit paid from gas station profit",60000.00,builder_payment,entered by hand,25bb10f0-bdd6-43ec-9ce8-f3961cf6862e
+"Whitewright - 2",2026-09-11,"Advance payment","Building Materials","Builder payment ",50000.00,builder_payment,entered by hand,9333face-b9fa-4d89-ae16-66b22360fb23
+"Whitewright - 1",2026-11-25,"19 transactions — Misc.","Misc.","",5086.17,cost,builder report import,0d2a287f-2192-4713-9755-319a1850da45
+"Whitewright - 1",2026-07-13,"2 transactions — Dirtwork","Dirtwork","",1787.50,cost,builder report import,1bf9e2f9-9518-4330-92c0-9a5d665bde61
+"Whitewright - 1",2026-07-19,"6 transactions — Foundation","Foundation","",20770.77,cost,builder report import,0c1fa88b-58b5-483b-a978-1dfa019e3604
+"Whitewright - 1",2026-07-08,"2 transactions — Insurance (Business)","Insurance (Business)","",751.00,cost,builder report import,ea794af5-a543-4567-b4a3-39bdf92111f4
+"Whitewright - 1",2026-10-22,"3 transactions — Plumbing","Plumbing","",13768.69,cost,builder report import,d6e6e200-c707-495e-b398-f1f0196355e1
+"Whitewright - 1",2026-09-22,"1 transaction — Trim Labor","Trim Labor","",2900.00,cost,builder report import,8a8f7cda-abea-48dd-9b56-d70a30976815
+"Whitewright - 1",2026-09-24,"1 transaction — Gutters","Gutters","",1452.50,cost,builder report import,1b9c38f9-5e88-46a5-9e1f-bc46f1913234
+"Whitewright - 1",2026-09-29,"1 transaction — Shower Glass","Shower Glass","",950.00,cost,builder report import,7d7408b6-f476-408d-9195-99e5e06b76a6
+"Whitewright - 1",2026-10-01,"1 transaction — Garage Doors","Garage Doors","",2439.00,cost,builder report import,04cb67de-eff3-4476-9489-32299eb094c2
+"Whitewright - 1",2026-09-22,"14 transactions — Building Materials","Building Materials","",24461.04,cost,builder report import,a51ba927-235a-4859-861b-d2b0339d8869
+"Whitewright - 1",2026-08-18,"4 transactions — Windows","Windows","",3026.68,cost,builder report import,08fad521-b092-40bf-8ee8-0ef48ae59f2c
+"Whitewright - 1",2026-08-17,"3 transactions — Roof","Roof","",7225.33,cost,builder report import,e947d5e3-a64e-45b1-8dc7-1e7922d62c1c
+"Whitewright - 1",2026-10-13,"8 transactions — Doors And Trim","Doors And Trim","",3056.80,cost,builder report import,ba7e42db-6954-4f6c-a3b2-27a8d8a4ef1c
+"Whitewright - 1",2026-10-29,"2 transactions — HVAC","HVAC","",11000.00,cost,builder report import,e4ac4722-8cc1-4bef-bc90-f06badc96f7c
+"Whitewright - 1",2026-09-11,"6 transactions — Brickwork","Brickwork","",14380.61,cost,builder report import,6af82c50-22bb-4ed6-bf2b-cf7108962308
+"Whitewright - 1",2026-08-24,"2 transactions — Framing Labor","Framing Labor","",11803.00,cost,builder report import,25d29f42-bbca-4811-a26c-8f183c1b6b0a
+"Whitewright - 1",2026-09-11,"2 transactions — Sheetrock","Sheetrock","",6775.35,cost,builder report import,9d66a225-f59d-4923-b145-133be90da3ad
+"Whitewright - 1",2026-09-30,"2 transactions — Cabinets","Cabinets","",12332.00,cost,builder report import,828652ed-b3b7-4206-97b2-c6d6e978f263
+"Whitewright - 1",2026-09-02,"2 transactions — Insulation","Insulation","",6305.00,cost,builder report import,13660e6c-f960-4e00-a565-1a243e82c0ec
+"Whitewright - 1",2026-11-18,"3 transactions — Electrical","Electrical","",11880.00,cost,builder report import,17cf1ba0-1a6a-4434-9e39-d7d6fa347812
+"Whitewright - 1",2026-10-16,"3 transactions — Tile","Tile","",5237.82,cost,builder report import,a66b1366-614e-425f-92a1-1e8640681167
+"Whitewright - 1",2026-09-09,"1 transaction — Appliances","Appliances","",3726.52,cost,builder report import,647b6f71-242e-4557-847d-1469206ac92d
+"Whitewright - 1",2026-11-03,"2 transactions — GC Fee","GC Fee","",17500.00,cost,builder report import,c3176796-204e-4291-8e37-b17f3ed84ed8
+"Whitewright - 1",2026-11-19,"5 transactions — Paint","Paint","",13000.00,cost,builder report import,8963c9b5-e537-45bf-97d9-b2c2a6683496
+"Whitewright - 1",2026-10-08,"1 transaction — Counter Tops","Counter Tops","",4980.00,cost,builder report import,58d2610a-117a-42de-92d9-f4d8d670be04
+"Whitewright - 1",2026-10-09,"2 transactions — Plumbing Fixtures","Plumbing Fixtures","",2207.09,cost,builder report import,766964d1-361d-47ce-b918-12379afb4489
+"Whitewright - 1",2026-11-10,"2 transactions — Trash","Trash","",725.00,cost,builder report import,9c4a0e94-c6e4-45fa-990b-710449e50a2d
+"Whitewright - 1",2026-10-20,"2 transactions — Flatwork","Flatwork","",5543.96,cost,builder report import,4ebcbf94-d426-4cd2-9c33-a32b2ca5cab3
+"Whitewright - 1",2026-10-16,"1 transaction — Vinyl Flooring","Vinyl Flooring","",3075.00,cost,builder report import,bc235b8d-e2f9-4fc9-b368-e10a920bcb34
+"Whitewright - 1",2026-10-20,"1 transaction — Light Fixtures","Light Fixtures","",86.57,cost,builder report import,f8948b77-5d7c-4b34-8a3e-d610eacd56e1
+"Whitewright - 1",2026-11-10,"1 transaction — Fence","Fence","",3892.00,cost,builder report import,45c9667a-2f02-46d0-bcd9-24b9e5d5fb3a
+"Whitewright - 1",2026-11-11,"1 transaction — Landscaping","Landscaping","",6500.00,cost,builder report import,9c07539a-bf42-4d9b-91ca-be7a02ad21d9
